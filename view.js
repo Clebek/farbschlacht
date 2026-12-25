@@ -26,8 +26,8 @@ class View {
     this.game = game; const W = game.W, s = this.scene = new T.Scene();
     s.fog = new T.Fog(0xbfe9f7, 60, 170);
     const hemi = new T.HemisphereLight(0xffffff, 0xcfe2ff, 1.75); s.add(hemi); this.hemi = hemi;
-    const sun = this.sun = new T.DirectionalLight(0xfff1d8, 2.1); sun.position.set(Sim.MID + 26, 44, Sim.MID + 18); sun.target.position.set(Sim.MID, 2, Sim.MID); s.add(sun, sun.target);
-    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const c = sun.shadow.camera; c.left = c.bottom = -36; c.right = c.top = 36; c.near = 5; c.far = 110; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+    const sun = this.sun = new T.DirectionalLight(0xfff1d8, 2.1); sun.position.set(Sim.MID + 26 * Sim.K, 44 * Sim.K, Sim.MID + 18 * Sim.K); sun.target.position.set(Sim.MID, 2, Sim.MID); s.add(sun, sun.target);
+    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const c = sun.shadow.camera; c.left = c.bottom = -36 * Sim.K; c.right = c.top = 36 * Sim.K; c.near = 5; c.far = 110 * Sim.K; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
     this.makeSky(s); this.makeSea(s); this.makeCity(s, W);
     this.goals = W.goals.map(g => this.makeGoal(s, g)); this.block = this.goals.map(v => [v.o, v.h]); W.bases.forEach(b => this.makeBase(s, b));
     this.snails = game.snails.map(x => this.makeSnail(s, x));
@@ -49,7 +49,7 @@ class View {
     const m = this.seaMat = new T.ShaderMaterial({ fog: false, uniforms: { t: { value: 0 }, d: { value: 0 }, m: { value: Sim.MID } },
       vertexShader: 'varying vec3 w;void main(){w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader: `varying vec3 w;uniform float t,d,m;
-        void main(){vec2 q=w.xz-m;float r=length(q),a=atan(q.y,q.x);float shore=24.+.7*sin(a*6.);
+        void main(){vec2 q=w.xz-m;float r=length(q),a=atan(q.y,q.x);float shore=${(24 * Sim.K).toFixed(2)}+.7*sin(a*6.);
         vec3 c=mix(vec3(.24,.83,.83),vec3(.03,.42,.72),smoothstep(shore-1.,shore+16.,r));
         float wv=sin(w.x*.9+sin(w.z*.6+t)*1.6+t*.8)*sin(w.z*1.1+sin(w.x*.5-t*.7)*1.5);
         c=mix(c,vec3(.75,.97,.98),smoothstep(.9,.97,wv)*.7*(1.-smoothstep(50.,110.,r)));
@@ -201,7 +201,7 @@ class View {
     const flag = this.add(o, new T.CylinderGeometry(0.05, 0.05, 3.6, 8), this.toon('#9fb0cc'), 0, 1.8, 0, 0.02); const g = new T.PlaneGeometry(1.5, 0.9, 10, 1); g.translate(0.78, 0, 0); const f = new T.Mesh(g, this.toon(COL[b.team], { side: T.DoubleSide })); f.position.y = 1.35; flag.add(f); (this.flags = this.flags || []).push(f);
   }
   makePalms(s, W) { // Zypressen am Kai, nur Zierde auf dem Wasser-Rand
-    const rocks = this.toon('#e8eef8'); for (let i = 0; i < 26; i++) { const a = i * 2.399, r = 30 + (i * 53 % 34); const g = new T.DodecahedronGeometry(0.7 + (i * 31 % 10) / 8, 0); const m = this.add(s, g, rocks, Sim.MID + Math.cos(a) * r, 0.4, Sim.MID + Math.sin(a) * r, 0.05); m.scale.y = 0.6; m.rotation.y = i; m.castShadow = false; }
+    const rocks = this.toon('#e8eef8'); for (let i = 0; i < 26; i++) { const a = i * 2.399, r = 30 * Sim.K + (i * 53 % 34); const g = new T.DodecahedronGeometry(0.7 + (i * 31 % 10) / 8, 0); const m = this.add(s, g, rocks, Sim.MID + Math.cos(a) * r, 0.4, Sim.MID + Math.sin(a) * r, 0.05); m.scale.y = 0.6; m.rotation.y = i; m.castShadow = false; }
   }
   makeSnail(s, sn) {
     const R = ROLES[sn.role], root = new T.Group(), body = new T.Group(); root.add(body); s.add(root); const c = this.toon(COL[sn.team]), light = this.toon(C(COL[sn.team]).lerp(C('#fff'), 0.55)), dark = this.toon(C(COL[sn.team]).multiplyScalar(0.55));
@@ -268,7 +268,7 @@ class View {
     this.skyMat.uniforms.d.value = this.seaMat.uniforms.d.value = ra; this.sun.intensity = 2.1 - 1.3 * ra; this.hemi.intensity = 1.75 - 0.25 * ra; U.uWet.value = Math.max(0, ra - 0.45); this.scene.fog.color.set('#bfe9f7').lerp(C('#75879b'), ra);
     this.hot = (this.hot || 0) + ((!g.over && g.heat ? 1 : 0) - (this.hot || 0)) * (1 - Math.exp(-1.8 * dt)); U.uHeat.value = this.skyMat.uniforms.o.value = this.hot; this.sun.color.set('#fff1d8').lerp(C('#ffe0a6'), this.hot); this.hemi.color.set('#ffffff').lerp(C('#fff0d6'), this.hot); this.sun.intensity += 0.5 * this.hot;
     for (const v of this.snails) this.snailPose(v, dt, t);
-    if (this.mode === 'play') { this.follow(dt, this.snap); this.snap = false; } else if (this.mode === 'map') this.orbitCam(dt, 26, 40, 0.05); else if (this.mode === 'end') { this.over = Math.min(1, this.over + dt / 5); const e = 1 - (1 - this.over) ** 3; this.orbitCam(dt, 14 + 24 * e, 10 + 24 * e, 0.13); } else this.orbitCam(dt, 30, 15, 0.06);
+    if (this.mode === 'play') { this.follow(dt, this.snap); this.snap = false; } else if (this.mode === 'map') this.orbitCam(dt, 26 * Sim.K, 40 * Sim.K, 0.05); else if (this.mode === 'end') { this.over = Math.min(1, this.over + dt / 5); const e = 1 - (1 - this.over) ** 3; this.orbitCam(dt, 14 + 24 * Sim.K * e, 10 + 24 * Sim.K * e, 0.13); } else this.orbitCam(dt, 30 * Sim.K, 15 * Sim.K, 0.06);
     U.uHole.value = this.mode === 'play' ? 1 : 0; if (g.human) { U.uPl.value.set(...g.human.p).addScaledVector(this.up, 0.5); U.uUp.value.copy(this.up); }
     for (const v of this.goals) this.goalPose(v, dt, t);
     // Objekte und andere Schnecken ausblenden, die direkt vor der Kamera stehen

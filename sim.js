@@ -17,10 +17,10 @@ const TEAMS = [
 ];
 const MIX = { '01': 'Orange', '12': 'Grün', '02': 'Violett' };
 const ROLES = {
-  tank:   { name: 'Tankschnecke', cap: 1.6, speed: 0.82, size: 1.22, info: 'Viel Farbe, aber langsam' },
-  scout:  { name: 'Späherin', cap: 0.75, speed: 1.3, size: 0.86, info: 'Schnell, aber kleiner Speicher' },
-  mason:  { name: 'Verstärkerin', cap: 1, speed: 0.95, size: 1.0, info: 'Verstärkt Wege doppelt so schnell' },
-  all:    { name: 'Allrounderin', cap: 1.1, speed: 1.05, size: 1.0, info: 'Von allem etwas' },
+  tank:   { name: 'Tankschnecke', cap: 1.5, speed: 0.82, size: 1.22, info: 'Viel Farbe, aber langsam' },
+  scout:  { name: 'Späherin', cap: 1, speed: 1.45, size: 0.86, info: 'Schnell, aber kleiner Speicher' },
+  mason:  { name: 'Verstärkerin', cap: 1.15, speed: 0.97, size: 1.0, info: 'Verstärkt Wege doppelt so schnell' },
+  all:    { name: 'Allrounderin', cap: 1.15, speed: 1.05, size: 1.0, info: 'Von allem etwas' },
 };
 const NAMES = [['Rubina', 'Kirsa', 'Mohna', 'Paprika'], ['Zitra', 'Sola', 'Honia', 'Currya'], ['Azura', 'Marina', 'Indiga', 'Kobalta']];
 
@@ -35,7 +35,8 @@ function noise3(x, y, z) {
 }
 
 // ---------- Welt aus Würfeln ----------
-const N = 54, H = 18, MID = 26.5;
+const N = 66, H = 18, MID = 32.5, K = 1.22; // K: Größe der Insel gegenüber der ersten Karte
+const LANE = 3; // so breit ist jede Gasse mindestens
 const DIRS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 const TANG = [[2,3,4,5],[2,3,4,5],[0,1,4,5],[0,1,4,5],[0,1,2,3],[0,1,2,3]];
 const BASE_ANG = [90, 210, 330].map(a => a * Math.PI / 180);
@@ -55,10 +56,10 @@ function buildWorld(seed) {
   // Hügel mit Terrassen, in Richtung der Basen als Treppe
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     const dx = x - MID, dz = z - MID, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx);
-    let h = r < 6 ? 6 : r < 11 ? 4 : r < 16.5 ? 2 : r < 24 + 0.7 * Math.sin(a * 6) ? 1 : 0;
+    let h = r < 6 * K ? 6 : r < 11 * K ? 4 : r < 16.5 * K ? 2 : r < 24 * K + 0.7 * Math.sin(a * 6) ? 1 : 0;
     for (const b of BASE_ANG) {
       const off = Math.abs(Math.sin(a - b) * r);
-      if (Math.cos(a - b) > 0 && off < 2 && r > 5 && r < 17) h = Math.max(1, Math.min(6, Math.round(6 - (r - 5.5) / 2.1)));
+      if (Math.cos(a - b) > 0 && off < 2.6 && r > 5 * K && r < 17 * K) h = Math.max(1, Math.min(6, Math.round(6 - (r / K - 5.5) / 2.1)));
     }
     hgt[x + z * N] = h;
   }
@@ -66,16 +67,24 @@ function buildWorld(seed) {
   const flat = (cx, cz, m, h) => { for (let z = cz - m; z <= cz + m; z++) for (let x = cx - m; x <= cx + m; x++) hgt[x + z * N] = h; };
   const goals = [], bases = [];
   const addGoal = (type, x, y, z, extra) => goals.push(Object.assign({ id: goals.length, type, x, y, z, amt: [0, 0, 0], owner: -1, done: false }, extra));
-  BASE_ANG.forEach((a, t) => { const [x, z] = polar(a, 20); flat(x, z, 2, 1); reserve(x, z, 2); bases.push({ team: t, x, y: 1, z }); });
+  BASE_ANG.forEach((a, t) => { const [x, z] = polar(a, 20 * K); flat(x, z, 2, 1); reserve(x, z, 2); bases.push({ team: t, x, y: 1, z }); });
   // Leuchtturm genau in der Mitte des Hügels: von allen gleich weit weg
-  flat(26, 26, 3, 6); reserve(26, 26, 2); addGoal('light', 26, 6, 26, { name: 'Leuchtturm' });
+  const C = Math.floor(MID); flat(C, C, 3, 6); reserve(C, C, 2); addGoal('light', C, 6, C, { name: 'Leuchtturm' });
   [[0, 1], [1, 2], [0, 2]].forEach(([p, q]) => {
     const a = p === 0 && q === 2 ? 30 * Math.PI / 180 : (BASE_ANG[p] + BASE_ANG[q]) / 2;
-    let [x, z] = polar(a, 13.5); flat(x, z, 2, 2); reserve(x, z, 2);
+    let [x, z] = polar(a, 13.5 * K); flat(x, z, 2, 2); reserve(x, z, 2);
     addGoal('amph', x, 2, z, { name: 'Amphore ' + MIX['' + p + q], pair: [p, q] });
-    [x, z] = polar(a, 26.3); addGoal('boat', x, 0, z, { name: 'Boot', ang: a });
-    const [bx, bz] = polar(a, 22.6); reserve(bx, bz, 1);
+    [x, z] = polar(a, 24 * K + 2.3); addGoal('boat', x, 0, z, { name: 'Boot', ang: a });
+    const [bx, bz] = polar(a, 24 * K - 1.4); reserve(bx, bz, 1);
   });
+  // Rund um Kuppeln und Windmühlen bleibt eine ebene Gasse frei
+  const top = (x0, z0, w, d) => { let m = 0, lo = 99; for (let z = z0; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) { const h = hgt[x + z * N]; m = Math.max(m, h); lo = Math.min(lo, h); } return [m, lo]; };
+  const LAND = [['Kuppel', 'dome', 0.62, 19.5], ['Windmühle', 'mill', -0.62, 9.4]].flatMap(([name, type, da, r]) => BASE_ANG.map(b => { const [x, z] = polar(b + da, r * K); return { name, type, x, z, m: hgt[x + z * N] }; }));
+  for (const { x, z, m } of LAND) for (let j = z - 2 - LANE; j <= z + 2 + LANE; j++) for (let i = x - 2 - LANE; i <= x + 2 + LANE; i++) if (hgt[i + j * N] && !used[i + j * N]) hgt[i + j * N] = m;
+  // Schmale Gräben im Gelände auffüllen, damit es nicht runter und sofort wieder hoch geht
+  const wall = (x, z, dx, dz, h, m) => { for (let k = 1; k <= m; k++) { const X = x + dx * k, Z = z + dz * k; if (X >= 0 && Z >= 0 && X < N && Z < N && hgt[X + Z * N] > h) return k; } return 99; };
+  const tight = (x, z) => { const h = hgt[x + z * N]; return h > 0 && [[1, 0], [0, 1]].some(([a, b]) => wall(x, z, a, b, h, LANE) + wall(x, z, -a, -b, h, LANE) - 1 < LANE); };
+  for (let n = 0; n < 4; n++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (!used[x + z * N] && tight(x, z)) hgt[x + z * N]++;
   const boxes = [];
   const box = (x0, z0, w, d, y0, h, kind) => {
     for (let z = z0; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) {
@@ -84,35 +93,45 @@ function buildWorld(seed) {
     }
     boxes.push({ x0, z0, x1: x0 + w, z1: z0 + d, top: y0 + h, kind });
   };
-  const top = (x0, z0, w, d) => { let m = 0, lo = 99; for (let z = z0; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) { const h = hgt[x + z * N]; m = Math.max(m, h); lo = Math.min(lo, h); } return [m, lo]; };
   // Kuppeln und Windmühlen: dauerhafte Ziele
-  BASE_ANG.forEach(b => {
-    for (const [da, r, name, type] of [[0.62, 19.5, 'Kuppel', 'dome'], [-0.62, 9.4, 'Windmühle', 'mill']]) {
-      const [x, z] = polar(b + da, r), [m] = top(x - 2, z - 2, 5, 5), h = type === 'dome' ? 3 : 1;
-      box(x - 2, z - 2, 5, 5, m, h, 'goal');
-      addGoal(type, x, m + h, z, { name, perm: true });
-    }
-  });
+  for (const { name, type, x, z, m } of LAND) { const h = type === 'dome' ? 3 : 1; box(x - 2, z - 2, 5, 5, m, h, 'goal'); addGoal(type, x, m + h, z, { name, perm: true }); }
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) for (let y = 0; y < hgt[x + z * N]; y++) vox[id(x, y, z)] = 1;
+  // Steht das Haus zu dicht vor einer Geländestufe?
+  const cramped = (x0, z0, w, d) => {
+    const side = (x, z, dx, dz) => { const h = hgt[x + dx + (z + dz) * N], k = wall(x + dx, z + dz, dx, dz, h, LANE); return k < LANE; };
+    for (let x = x0; x < x0 + w; x++) if (side(x, z0, 0, -1) || side(x, z0 + d - 1, 0, 1)) return true;
+    for (let z = z0; z < z0 + d; z++) if (side(x0, z, -1, 0) || side(x0 + w - 1, z, 1, 0)) return true;
+    return false;
+  };
   // Häuser
-  for (let i = 0; i < 3000 && boxes.length < 60; i++) {
-    const w = 3 + (rand() * 3 | 0), d = 3 + (rand() * 3 | 0), a = rand() * 6.283, r = 7 + rand() * 15.5;
-    const x0 = Math.round(MID + Math.cos(a) * r - w / 2), z0 = Math.round(MID + Math.sin(a) * r - d / 2);
-    let ok = x0 > 1 && z0 > 1 && x0 + w < N - 1 && z0 + d < N - 1;
-    const gap = i < 500 ? 2 : 1;
-    for (let z = z0 - gap; ok && z < z0 + d + gap; z++) for (let x = x0 - gap; x < x0 + w + gap; x++) {
-      const inside = x >= x0 && x < x0 + w && z >= z0 && z < z0 + d;
-      if (used[x + z * N] || (inside && !hgt[x + z * N])) { ok = false; break; }
+  // Aus vielen Plätzen den nehmen, der am besten an die Nachbarn anschließt: gleichmäßige Gassen statt großer Lücken
+  const site = () => {
+    let best = null, bs = -1;
+    for (let i = 0; i < 1500; i++) {
+      const w = 3 + (rand() * 3 | 0), d = 3 + (rand() * 3 | 0), a = rand() * 6.283, r = (7 + rand() * 15.5) * K;
+      const x0 = Math.round(MID + Math.cos(a) * r - w / 2), z0 = Math.round(MID + Math.sin(a) * r - d / 2);
+      let ok = x0 > 1 && z0 > 1 && x0 + w < N - 1 && z0 + d < N - 1, near = 0;
+      for (let z = z0 - LANE; ok && z < z0 + d + LANE; z++) for (let x = x0 - LANE; x < x0 + w + LANE; x++) {
+        const inside = x >= x0 && x < x0 + w && z >= z0 && z < z0 + d;
+        if (used[x + z * N] || (inside && !hgt[x + z * N])) { ok = false; break; }
+      }
+      if (!ok) continue;
+      const [m, lo] = top(x0, z0, w, d); if (m - lo > 2 || cramped(x0, z0, w, d)) continue;
+      const g = LANE + 1; for (let x = x0 - g; x < x0 + w + g; x++) near += (used[x + (z0 - g) * N] || 0) + (used[x + (z0 + d + g - 1) * N] || 0);
+      for (let z = z0 - g; z < z0 + d + g; z++) near += (used[x0 - g + z * N] || 0) + (used[x0 + w + g - 1 + z * N] || 0);
+      const q = near + rand() * 3; if (q > bs) { bs = q; best = [x0, z0, w, d, m]; }
     }
-    const [m, lo] = ok ? top(x0, z0, w, d) : [0, 0];
-    if (!ok || m - lo > 2) continue;
+    return best;
+  };
+  for (let n = 0, p; n < 60 && (p = site()); n++) {
+    const [x0, z0, w, d, m] = p;
     const h = 2 + (rand() * 3 | 0);
     box(x0, z0, w, d, m, h, 'house');
     if (rand() < 0.45 && w > 3 && d > 3) box(x0, z0 + (rand() * 2 | 0), w - 2, d - 2, m + h, 2, 'upper');
     // Torbogen: Tunnel durch das Haus, mit begehbarer Decke
     else if (h >= 3 && (w >= 4 || d >= 4)) {
       const alongZ = w >= d;
-      for (let y = m; y < m + 2; y++) for (let k = 0; k < (alongZ ? d : w); k++) for (let j = 1; j < 3; j++) {
+      for (let y = m; y < m + 2; y++) for (let k = 0; k < (alongZ ? d : w); k++) for (let j = 1; j < (alongZ ? w : d) - 1; j++) {
         const x = alongZ ? x0 + j : x0 + k, z = alongZ ? z0 + k : z0 + j; vox[id(x, y, z)] = 0;
       }
     }
@@ -124,7 +143,7 @@ function buildWorld(seed) {
     for (const ax of [0, 1]) {
       const [a0, a1, b0, b1] = ax ? [A.z1, A.x0, B.z0, B.x0] : [A.x1, A.z0, B.x0, B.z0];
       const len = b0 - a0, s0 = Math.max(a1, b1), s1 = Math.min(ax ? A.x1 : A.z1, ax ? B.x1 : B.z1), y = Math.min(A.top, B.top) - 1;
-      if (len < 2 || len > 7 || s1 - s0 < 2) continue;
+      if (len < 2 || len > 8 || s1 - s0 < 2) continue;
       let ok = true; const cells = [];
       for (let k = a0; k < b0; k++) for (let j = s0; j < s0 + 2; j++) {
         const x = ax ? j : k, z = ax ? k : j;
@@ -253,7 +272,7 @@ class Game {
     this.snails = [];
     const order = ['tank', 'scout', 'mason', 'all'];
     for (let t = 0; t < 3; t++) {
-      let roles = order.slice(0, this.R.teamSize);
+      let roles = opt.comp ? opt.comp[t] : order.slice(0, this.R.teamSize); // comp: feste Rollen je Team, für Testspiele
       if (t === opt.team) { roles = [opt.role].concat(order.filter(r => r !== opt.role)).slice(0, this.R.teamSize); }
       roles.forEach((role, i) => this.snails.push(this.makeSnail(t, role, i, t === opt.team && i === 0)));
     }
@@ -668,6 +687,6 @@ class Game {
 const W0 = (g, s) => { const i = g.W.padOf[s.face]; return i >= 0 && g.accepts(g.W.goals[i], s.team) > 0 ? i : -1; };
 const W1 = (g, type) => g.W.goals.every(o => o.type !== type || o.done);
 
-const api = { S, SS, ROUND, noise3, Game, RULES, ROLES, TEAMS, MIX, PHASES, DIRS, TANG, N, H, MID, buildWorld };
+const api = { S, SS, ROUND, noise3, Game, RULES, ROLES, TEAMS, MIX, PHASES, DIRS, TANG, N, H, MID, K, buildWorld };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; root.Sim = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

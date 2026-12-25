@@ -21,5 +21,6 @@ Reine Webseite ohne Build-Schritt. Lokal starten: `npx http-server .`
 | `main.js` | Eingabe, Menü, Anzeige, Spielschleife |
 | `vendor/` | Three.js, PeerJS und Schriften mit Lizenzen |
 | `test/netztest.js` | Simuliert mehrere Spieler mit Verzögerung und Paketverlust: `node test/netztest.js` |
+| `test/rollentest.js` | Vergleicht die Rollen in Testpartien: `node test/rollentest.js` |
 
 Die Browser verbinden sich direkt miteinander. Beim Finden hilft der kostenlose Vermittlungsdienst von PeerJS. Klappt die direkte Verbindung nicht, läuft das Spiel über den kostenlosen Ausweichserver Open Relay von Metered. Dabei sehen Mitspieler und Dienste technisch bedingt die IP-Adresse.
