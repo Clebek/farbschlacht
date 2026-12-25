@@ -13,16 +13,19 @@ const RULES = {
   need: 1,              // Faktor für die Farbmenge der Ziele
 };
 const TEAMS = [
-  { name: 'Rot', key: 'rot' }, { name: 'Gelb', key: 'gelb' }, { name: 'Blau', key: 'blau' },
+  { name: 'Rot', key: 'rot' }, { name: 'Gelb', key: 'gelb' }, { name: 'Grün', key: 'gruen' }, { name: 'Blau', key: 'blau' }, // Nachbarn auf der Insel in dieser Reihenfolge
 ];
-const MIX = { '01': 'Orange', '12': 'Grün', '02': 'Violett' };
+const NT = TEAMS.length, ALL = TEAMS.map((_, i) => i);
+const MIX = { '01': 'Orange', '12': 'Limette', '23': 'Türkis', '30': 'Violett' };
+const WARN = 20; // so viele Sekunden vor Hitze und Regen wird gewarnt
 const ROLES = {
-  tank:   { name: 'Tankschnecke', cap: 1.5, speed: 0.82, size: 1.22, info: 'Viel Farbe, aber langsam' },
-  scout:  { name: 'Späherin', cap: 1, speed: 1.45, size: 0.86, info: 'Schnell, aber kleiner Speicher' },
-  mason:  { name: 'Verstärkerin', cap: 1.15, speed: 0.97, size: 1.0, info: 'Verstärkt Wege doppelt so schnell' },
-  all:    { name: 'Allrounderin', cap: 1.15, speed: 1.05, size: 1.0, info: 'Von allem etwas' },
+  // wid: Breite der Spur, lev: Stärke der Spur ohne Umschalttaste
+  tank:   { name: 'Tankschnecke', cap: 2.4, speed: 0.7, size: 1.22, wid: 1.35, lev: 2, info: 'Riesiger Speicher und breite, starke Spur, aber langsam' },
+  scout:  { name: 'Späherin', cap: 0.9, speed: 1.4, size: 0.86, wid: 0.5, lev: 1, info: 'Schnell und weit unterwegs: dünne Spur, halber Verbrauch, sieht Gegner' },
+  mason:  { name: 'Verstärkerin', cap: 1.3, speed: 1, size: 1.0, wid: 1, lev: 1, info: 'Verstärkt Wege doppelt so schnell' },
+  all:    { name: 'Allrounderin', cap: 1.45, speed: 1.1, size: 1.0, wid: 1, lev: 1, info: 'Von allem etwas' },
 };
-const NAMES = [['Rubina', 'Kirsa', 'Mohna', 'Paprika'], ['Zitra', 'Sola', 'Honia', 'Currya'], ['Azura', 'Marina', 'Indiga', 'Kobalta']];
+const NAMES = [['Rubina', 'Kirsa', 'Mohna', 'Paprika'], ['Zitra', 'Sola', 'Honia', 'Currya'], ['Minza', 'Olivia', 'Farna', 'Smaragda'], ['Azura', 'Marina', 'Indiga', 'Kobalta']];
 
 // Farbe liegt in einem feinen Raster: je Würfelseite SxS Messpunkte, Randpunkte teilen sich Nachbarn
 const S = 9, SS = S * S, BR = 0.42, INKCOST = 1.19, ROUND = 0.3;
@@ -35,125 +38,106 @@ function noise3(x, y, z) {
 }
 
 // ---------- Welt aus Würfeln ----------
-const N = 66, H = 18, MID = 32.5, K = 1.22; // K: Größe der Insel gegenüber der ersten Karte
+// Die Insel sieht aus Sicht jedes Teams gleich aus: ein Viertel wird gebaut und dreimal um die Mitte gedreht
+const N = 75, H = 20, MID = 37, LAND = 33, K = LAND / 24; // K: Größe gegenüber der ersten Karte
 const LANE = 3; // so breit ist jede Gasse mindestens
+const DECK = 9; // Höhe der Brücken zum Hügel
 const DIRS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 const TANG = [[2,3,4,5],[2,3,4,5],[0,1,4,5],[0,1,4,5],[0,1,2,3],[0,1,2,3]];
-const BASE_ANG = [90, 210, 330].map(a => a * Math.PI / 180);
 
 function rng(seed) {
   return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
-const polar = (a, r) => [Math.round(MID + Math.cos(a) * r), Math.round(MID + Math.sin(a) * r)];
+const turn = (k, x, z) => { for (; k > 0; k--) [x, z] = [-z, x]; return [x, z]; }; // Vierteldrehung um die Mitte
 
 function buildWorld(seed) {
   const rand = rng(seed);
   const vox = new Uint8Array(N * N * H), rel = new Int8Array(N * N * H).fill(-1);
   const id = (x, y, z) => x + N * (z + N * y);
   const solid = (x, y, z) => x >= 0 && z >= 0 && y >= 0 && x < N && z < N && y < H && vox[id(x, y, z)] > 0;
-  const hgt = new Int8Array(N * N), used = new Uint8Array(N * N);
-  // Hügel mit Terrassen, in Richtung der Basen als Treppe
-  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-    const dx = x - MID, dz = z - MID, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx);
-    let h = r < 6 * K ? 6 : r < 11 * K ? 4 : r < 16.5 * K ? 2 : r < 24 * K + 0.7 * Math.sin(a * 6) ? 1 : 0;
-    for (const b of BASE_ANG) {
-      const off = Math.abs(Math.sin(a - b) * r);
-      if (Math.cos(a - b) > 0 && off < 2.6 && r > 5 * K && r < 17 * K) h = Math.max(1, Math.min(6, Math.round(6 - (r / K - 5.5) / 2.1)));
-    }
-    hgt[x + z * N] = h;
-  }
-  const reserve = (cx, cz, m) => { for (let z = cz - m; z <= cz + m; z++) for (let x = cx - m; x <= cx + m; x++) if (x >= 0 && z >= 0 && x < N && z < N) used[x + z * N] = 1; };
-  const flat = (cx, cz, m, h) => { for (let z = cz - m; z <= cz + m; z++) for (let x = cx - m; x <= cx + m; x++) hgt[x + z * N] = h; };
-  const goals = [], bases = [];
-  const addGoal = (type, x, y, z, extra) => goals.push(Object.assign({ id: goals.length, type, x, y, z, amt: [0, 0, 0], owner: -1, done: false }, extra));
-  BASE_ANG.forEach((a, t) => { const [x, z] = polar(a, 20 * K); flat(x, z, 2, 1); reserve(x, z, 2); bases.push({ team: t, x, y: 1, z }); });
-  // Leuchtturm genau in der Mitte des Hügels: von allen gleich weit weg
-  const C = Math.floor(MID); flat(C, C, 3, 6); reserve(C, C, 2); addGoal('light', C, 6, C, { name: 'Leuchtturm' });
-  [[0, 1], [1, 2], [0, 2]].forEach(([p, q]) => {
-    const a = p === 0 && q === 2 ? 30 * Math.PI / 180 : (BASE_ANG[p] + BASE_ANG[q]) / 2;
-    let [x, z] = polar(a, 13.5 * K); flat(x, z, 2, 2); reserve(x, z, 2);
-    addGoal('amph', x, 2, z, { name: 'Amphore ' + MIX['' + p + q], pair: [p, q] });
-    [x, z] = polar(a, 24 * K + 2.3); addGoal('boat', x, 0, z, { name: 'Boot', ang: a });
-    const [bx, bz] = polar(a, 24 * K - 1.4); reserve(bx, bz, 1);
-  });
-  // Rund um Kuppeln und Windmühlen bleibt eine ebene Gasse frei
-  const top = (x0, z0, w, d) => { let m = 0, lo = 99; for (let z = z0; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) { const h = hgt[x + z * N]; m = Math.max(m, h); lo = Math.min(lo, h); } return [m, lo]; };
-  const LAND = [['Kuppel', 'dome', 0.62, 19.5], ['Windmühle', 'mill', -0.62, 9.4]].flatMap(([name, type, da, r]) => BASE_ANG.map(b => { const [x, z] = polar(b + da, r * K); return { name, type, x, z, m: hgt[x + z * N] }; }));
-  for (const { x, z, m } of LAND) for (let j = z - 2 - LANE; j <= z + 2 + LANE; j++) for (let i = x - 2 - LANE; i <= x + 2 + LANE; i++) if (hgt[i + j * N] && !used[i + j * N]) hgt[i + j * N] = m;
-  // Schmale Gräben im Gelände auffüllen, damit es nicht runter und sofort wieder hoch geht
-  const wall = (x, z, dx, dz, h, m) => { for (let k = 1; k <= m; k++) { const X = x + dx * k, Z = z + dz * k; if (X >= 0 && Z >= 0 && X < N && Z < N && hgt[X + Z * N] > h) return k; } return 99; };
-  const tight = (x, z) => { const h = hgt[x + z * N]; return h > 0 && [[1, 0], [0, 1]].some(([a, b]) => wall(x, z, a, b, h, LANE) + wall(x, z, -a, -b, h, LANE) - 1 < LANE); };
-  for (let n = 0; n < 4; n++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (!used[x + z * N] && tight(x, z)) hgt[x + z * N]++;
-  const boxes = [];
-  const box = (x0, z0, w, d, y0, h, kind) => {
-    for (let z = z0; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) {
-      for (let y = 0; y < y0 + h; y++) { const i = id(x, y, z); if (y < hgt[x + z * N] || vox[i]) continue; vox[i] = 2; if (y >= y0) rel[i] = y - y0; }
-      used[x + z * N] = 1;
-    }
-    boxes.push({ x0, z0, x1: x0 + w, z1: z0 + d, top: y0 + h, kind });
+  const hgt = new Int8Array(N * N), used = new Uint8Array(N * N), at2 = (x, z) => x + MID + (z + MID) * N; // x, z ab hier von der Mitte aus gezählt
+  // Hügel aus drei hohen Terrassen
+  for (let z = -MID; z <= MID; z++) for (let x = -MID; x <= MID; x++) { const r = Math.hypot(x, z), a = Math.atan2(z, x); hgt[at2(x, z)] = r < 6.5 ? 13 : r < 12 ? 9 : r < 17 ? 5 : r < LAND + 0.7 * Math.sin(a * 8) ? 1 : 0; }
+  const quad = (x0, z0, w, d, fn) => { for (let k = 0; k < 4; k++) { const [a, b] = turn(k, x0, z0), [e, f] = turn(k, x0 + w - 1, z0 + d - 1); fn(Math.min(a, e), Math.min(b, f), Math.abs(a - e) + 1, Math.abs(b - f) + 1, k); } };
+  const each = (x0, z0, w, d, fn) => { for (let z = z0; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) fn(x, z, at2(x, z)); };
+  const flat = (cx, cz, m, h) => quad(cx - m, cz - m, 2 * m + 1, 2 * m + 1, (x, z, w, d) => each(x, z, w, d, (i, j, c) => { if (hgt[c] && !used[c]) hgt[c] = h; }));
+  const reserve = (cx, cz, m) => quad(cx - m, cz - m, 2 * m + 1, 2 * m + 1, (x, z, w, d) => each(x, z, w, d, (i, j, c) => { used[c] = 1; }));
+  const goals = [], bases = [], boxes = [];
+  const addGoal = (type, x, y, z, extra) => goals.push(Object.assign({ id: goals.length, type, x: x + MID, y, z: z + MID, amt: ALL.map(() => 0), owner: -1, done: false, stage: 0 }, extra));
+  const pillar = (x0, z0, w, d, top, kind) => { // Block vom Boden bis zur Höhe top
+    each(x0, z0, w, d, (x, z, c) => { for (let y = hgt[c]; y < top; y++) { const i = id(x + MID, y, z + MID); if (!vox[i]) { vox[i] = 2; rel[i] = y - hgt[c]; } } used[c] = 1; });
+    boxes.push({ x0, z0, x1: x0 + w, z1: z0 + d, top, kind });
   };
-  // Kuppeln und Windmühlen: dauerhafte Ziele
-  for (const { name, type, x, z, m } of LAND) { const h = type === 'dome' ? 3 : 1; box(x - 2, z - 2, 5, 5, m, h, 'goal'); addGoal(type, x, m + h, z, { name, perm: true }); }
-  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) for (let y = 0; y < hgt[x + z * N]; y++) vox[id(x, y, z)] = 1;
-  // Steht das Haus zu dicht vor einer Geländestufe?
-  const cramped = (x0, z0, w, d) => {
-    const side = (x, z, dx, dz) => { const h = hgt[x + dx + (z + dz) * N], k = wall(x + dx, z + dz, dx, dz, h, LANE); return k < LANE; };
+  const span = (x0, z0, w, d, y) => each(x0, z0, w, d, (x, z) => { const i = id(x + MID, y - 1, z + MID); if (!vox[i]) vox[i] = 3; }); // Brücke, oben begehbar auf Höhe y
+  const hole = (x0, z0, w, d, y, h) => each(x0, z0, w, d, (x, z) => { for (let q = y; q < y + h; q++) vox[id(x + MID, q, z + MID)] = 0; });
+  // Feste Plätze eines Viertels: Basis, Amphore, drei Kuppeln, Türme
+  flat(27, 0, 5, 1); reserve(27, 0, 2); reserve(11, 11, 2); flat(11, 11, 2, 5); flat(0, 0, 3, 13); reserve(0, 0, 2);
+  flat(26, 10, 5, 1); flat(26, -10, 5, 1); flat(15, 0, 5, 5); flat(18, 8, 2, 1); flat(18, -8, 2, 1); flat(18, 18, 5, 1);
+  for (let k = 0; k < 4; k++) { const [x, z] = turn(k, 27, 0); bases.push({ team: k, x: x + MID, y: 1, z: z + MID }); }
+  reserve(23, 23, 1); // Kai vor dem Boot
+  // Schmale Gräben im Gelände auffüllen, damit es nicht runter und sofort wieder hoch geht
+  const wall = (x, z, dx, dz, h, m) => { for (let k = 1; k <= m; k++) { const X = x + dx * k, Z = z + dz * k; if (Math.abs(X) <= MID && Math.abs(Z) <= MID && hgt[at2(X, Z)] > h) return k; } return 99; };
+  const tight = (x, z) => { const h = hgt[at2(x, z)]; return h > 0 && [[1, 0], [0, 1]].some(([a, b]) => wall(x, z, a, b, h, LANE) + wall(x, z, -a, -b, h, LANE) - 1 < LANE); };
+  for (let n = 0; n < 16; n++) { const up = []; each(-MID, -MID, N, N, (x, z, c) => { if (!used[c] && tight(x, z)) up.push(c); }); if (!up.length) break; for (const c of up) hgt[c]++; }
+  // ---------- Ziele ----------
+  addGoal('light', 0, 13, 0, { name: 'Leuchtturm' });
+  // Amphoren stehen von beiden Partnerteams aus auf der anderen Seite des Hügels, die Wege der Paare kreuzen sich
+  for (let k = 0; k < 4; k++) { const [x, z] = turn(k + 2, 11, 11), q = (k + 1) % 4; addGoal('amph', x, 5, z, { name: 'Amphore ' + MIX['' + k + q], pair: [k, q] }); }
+  for (let k = 0; k < 4; k++) { const [x, z] = turn(k, 25, 25); addGoal('boat', x, 0, z, { name: 'Boot', ang: Math.atan2(z, x) }); }
+  // Jedes Team hat drei eigene Kuppeln, alle bei den anderen: neben beiden Nachbarn und am Hang vor dem Team gegenüber
+  for (let t = 0; t < 4; t++) for (const [b, x, z, name] of [[t + 3, 26, 10, 'Kuppel'], [t + 1, 26, -10, 'Kuppel'], [t + 2, 15, 0, 'Große Kuppel']]) { const [X, Z] = turn(b % 4, x, z); pillar(X - 2, Z - 2, 5, 5, DECK, 'goal'); addGoal('dome', X, DECK, Z, { name, perm: true, team: t, far: b === t + 2 }); }
+  // Ecktürme mit Windmühle für alle; Brücken führen über die Wachtürme auf den Hügel
+  quad(16, 16, 5, 5, (x, z, w, d, k) => { pillar(x, z, w, d, 13, 'tower'); addGoal('mill', x + 2, 13, z + 2, { name: 'Windmühle', perm: true }); });
+  for (const s of [1, -1]) quad(16, s > 0 ? 6 : -10, 5, 5, (x, z, w, d) => pillar(x, z, w, d, DECK, 'tower'));
+  each(-MID, -MID, N, N, (x, z, c) => { for (let y = 0; y < hgt[c]; y++) vox[id(x + MID, y, z + MID)] = 1; });
+  for (const s of [1, -1]) {
+    quad(7, s > 0 ? 6 : -8, 9, 3, (x, z, w, d) => span(x, z, w, d, DECK)); // Wachturm zum Hügel
+    quad(17, s > 0 ? 11 : -15, 3, 5, (x, z, w, d) => span(x, z, w, d, DECK)); // Wachturm zum Eckturm
+    quad(21, s > 0 ? 8 : -10, 3, 3, (x, z, w, d) => span(x, z, w, d, DECK)); // Wachturm zur Kuppel am Ufer
+    quad(16, s > 0 ? 7 : -9, 5, 3, (x, z, w, d) => hole(x, z, w, d, 1, 3)); // Tor unter dem Wachturm
+  }
+  quad(9, -1, 4, 3, (x, z, w, d) => span(x, z, w, d, DECK)); // Hügel zur Großen Kuppel
+  // ---------- Häuser ----------
+  const top = (x0, z0, w, d) => { let m = 0, lo = 99; each(x0, z0, w, d, (x, z, c) => { m = Math.max(m, hgt[c]); lo = Math.min(lo, hgt[c]); }); return [m, lo]; };
+  const cramped = (x0, z0, w, d) => { // Steht das Haus zu dicht vor einer Geländestufe?
+    const side = (x, z, dx, dz) => wall(x + dx, z + dz, dx, dz, hgt[at2(x + dx, z + dz)], LANE) < LANE;
     for (let x = x0; x < x0 + w; x++) if (side(x, z0, 0, -1) || side(x, z0 + d - 1, 0, 1)) return true;
     for (let z = z0; z < z0 + d; z++) if (side(x0, z, -1, 0) || side(x0 + w - 1, z, 1, 0)) return true;
     return false;
   };
-  // Häuser
   // Aus vielen Plätzen den nehmen, der am besten an die Nachbarn anschließt: gleichmäßige Gassen statt großer Lücken
   const site = () => {
     let best = null, bs = -1;
     for (let i = 0; i < 1500; i++) {
-      const w = 3 + (rand() * 3 | 0), d = 3 + (rand() * 3 | 0), a = rand() * 6.283, r = (7 + rand() * 15.5) * K;
-      const x0 = Math.round(MID + Math.cos(a) * r - w / 2), z0 = Math.round(MID + Math.sin(a) * r - d / 2);
-      let ok = x0 > 1 && z0 > 1 && x0 + w < N - 1 && z0 + d < N - 1, near = 0;
-      for (let z = z0 - LANE; ok && z < z0 + d + LANE; z++) for (let x = x0 - LANE; x < x0 + w + LANE; x++) {
-        const inside = x >= x0 && x < x0 + w && z >= z0 && z < z0 + d;
-        if (used[x + z * N] || (inside && !hgt[x + z * N])) { ok = false; break; }
-      }
+      const w = 3 + (rand() * 3 | 0), d = 3 + (rand() * 3 | 0), a = (rand() - 0.5) * 1.57, r = 8 + rand() * 24;
+      const x0 = Math.round(Math.cos(a) * r - w / 2), z0 = Math.round(Math.sin(a) * r - d / 2), g = LANE + 1;
+      if (x0 + w > MID - g || Math.max(Math.abs(z0), Math.abs(z0 + d - 1)) > x0 - 2) continue; // im eigenen Viertel bleiben
+      let ok = true, near = 0; each(x0 - LANE, z0 - LANE, w + 2 * LANE, d + 2 * LANE, (x, z, c) => { if (used[c] || (!hgt[c] && x >= x0 && x < x0 + w && z >= z0 && z < z0 + d)) ok = false; });
       if (!ok) continue;
-      const [m, lo] = top(x0, z0, w, d); if (m - lo > 2 || cramped(x0, z0, w, d)) continue;
-      const g = LANE + 1; for (let x = x0 - g; x < x0 + w + g; x++) near += (used[x + (z0 - g) * N] || 0) + (used[x + (z0 + d + g - 1) * N] || 0);
-      for (let z = z0 - g; z < z0 + d + g; z++) near += (used[x0 - g + z * N] || 0) + (used[x0 + w + g - 1 + z * N] || 0);
+      const [m, lo] = top(x0, z0, w, d); if (m - lo > 4 || cramped(x0, z0, w, d)) continue;
+      each(x0 - g, z0 - g, w + 2 * g, d + 2 * g, (x, z, c) => { near += used[c]; });
       const q = near + rand() * 3; if (q > bs) { bs = q; best = [x0, z0, w, d, m]; }
     }
     return best;
   };
-  for (let n = 0, p; n < 60 && (p = site()); n++) {
-    const [x0, z0, w, d, m] = p;
-    const h = 2 + (rand() * 3 | 0);
-    box(x0, z0, w, d, m, h, 'house');
-    if (rand() < 0.45 && w > 3 && d > 3) box(x0, z0 + (rand() * 2 | 0), w - 2, d - 2, m + h, 2, 'upper');
+  const first = boxes.length;
+  for (let n = 0, p; n < 15 && (p = site()); n++) {
+    const [x0, z0, w, d, m] = p, h = m > 5 ? 2 + (rand() * 2 | 0) : 3 + (rand() * 5 | 0);
+    quad(x0, z0, w, d, (x, z, a, b) => pillar(x, z, a, b, m + h, 'house'));
+    if (rand() < 0.45 && w > 3 && d > 3) { const o = rand() * 2 | 0; quad(x0, z0 + o, w - 2, d - 2, (x, z, a, b) => pillar(x, z, a, b, m + h + 2, 'upper')); }
     // Torbogen: Tunnel durch das Haus, mit begehbarer Decke
-    else if (h >= 3 && (w >= 4 || d >= 4)) {
-      const alongZ = w >= d;
-      for (let y = m; y < m + 2; y++) for (let k = 0; k < (alongZ ? d : w); k++) for (let j = 1; j < (alongZ ? w : d) - 1; j++) {
-        const x = alongZ ? x0 + j : x0 + k, z = alongZ ? z0 + k : z0 + j; vox[id(x, y, z)] = 0;
-      }
-    }
+    else if (w >= 4 || d >= 4) { const [x, z, a, b] = w >= d ? [x0 + 1, z0, w - 2, d] : [x0, z0 + 1, w, d - 2]; quad(x, z, a, b, (i, j, e, f) => hole(i, j, e, f, m, 2)); }
   }
   // Brücken zwischen Dächern
   let bridges = 0;
-  for (const A of boxes) for (const B of boxes) {
-    if (A === B || bridges > 20) continue;
-    for (const ax of [0, 1]) {
-      const [a0, a1, b0, b1] = ax ? [A.z1, A.x0, B.z0, B.x0] : [A.x1, A.z0, B.x0, B.z0];
-      const len = b0 - a0, s0 = Math.max(a1, b1), s1 = Math.min(ax ? A.x1 : A.z1, ax ? B.x1 : B.z1), y = Math.min(A.top, B.top) - 1;
-      if (len < 2 || len > 8 || s1 - s0 < 2) continue;
-      let ok = true; const cells = [];
-      for (let k = a0; k < b0; k++) for (let j = s0; j < s0 + 2; j++) {
-        const x = ax ? j : k, z = ax ? k : j;
-        for (let q = y - 2; q <= y + 1; q++) if (q < 0 || solid(x, q, z)) ok = false;
-        cells.push([x, z]);
-      }
-      if (!ok) continue;
-      for (const [x, z] of cells) vox[id(x, y, z)] = 3;
-      bridges++;
-    }
+  for (let i = first; i < boxes.length; i += 4) for (const B of boxes) for (const ax of [0, 1]) for (const back of [0, 1]) {
+    const [P, Q] = back ? [B, boxes[i]] : [boxes[i], B]; if (P === Q || bridges >= 8) continue;
+    const [a0, a1, b0, b1] = ax ? [P.z1, P.x0, Q.z0, Q.x0] : [P.x1, P.z0, Q.x0, Q.z0], len = b0 - a0, s0 = Math.max(a1, b1), s1 = Math.min(ax ? P.x1 : P.z1, ax ? Q.x1 : Q.z1), y = Math.min(P.top, Q.top), wd = Math.min(3, s1 - s0);
+    if (len < 2 || len > 9 || wd < 2) continue;
+    const [x, z, w, d] = ax ? [s0, a0, wd, len] : [a0, s0, len, wd]; let ok = true;
+    quad(x, z, w, d, (X, Z, A, D) => each(X, Z, A, D, (u, v) => { for (let q = y - 3; q <= y + 1; q++) if (q < 0 || solid(u + MID, q, v + MID)) ok = false; })); if (!ok) continue;
+    quad(x, z, w, d, (X, Z, A, D) => span(X, Z, A, D, y)); bridges++;
   }
   // ---------- Oberflächen: jede sichtbare Würfelseite ist ein Feld ----------
   const map = new Int32Array(N * N * H * 6).fill(-1), F = [];
@@ -242,8 +226,8 @@ function buildWorld(seed) {
 
 // ---------- Ablauf einer Partie ----------
 const PHASES = [
-  { id: 'build', kind: 'calm', dur: 35, title: 'Erste Wege', text: 'Legt Wege in die Stadt und malt Kuppeln und Windmühlen an.' },
-  { id: 'mix', kind: 'coop', dur: 70, title: 'Farben mischen', text: 'Jede Amphore braucht zwei Teams. Versperrt euch nicht gegenseitig die Wege!' },
+  { id: 'build', kind: 'calm', dur: 35, title: 'Erste Wege', text: 'Bahnt euch Wege zu euren Kuppeln. Sie stehen drüben bei den anderen Teams.' },
+  { id: 'mix', kind: 'coop', dur: 80, title: 'Farben mischen', text: 'Jede Amphore braucht zwei Teams und steht weit weg von beiden. Eure Wege kreuzen sich!' },
   { id: 'flip', kind: 'comp', dur: 50, title: 'Die Stimmung kippt!', text: 'Jetzt gewinnt an jeder Amphore das Team mit der meisten Farbe.' },
   { id: 'heat', kind: 'heat', dur: 40, title: 'Mittagshitze', text: 'Alle Spuren sind festgebacken, neue Farbe hält nicht. Liefert über eure Wege: Jedes erreichbare Ziel zählt.' },
   { id: 'rain', kind: 'rain', dur: 16, title: 'Regenguss', text: 'Dünne Wege werden abgewaschen. Unter Brücken und Bögen bleibt Farbe trocken.' },
@@ -262,16 +246,16 @@ class Game {
     const W = this.W, n = W.nF;
     // Farbe je Messpunkt: Team, Deckung (ab 128 gilt der Punkt als bemalt), Stärke, letzte Verstärkung
     this.own = new Int8Array(n * SS).fill(-1); this.amt = new Uint8Array(n * SS); this.lev = new Uint8Array(n * SS); this.tch = new Uint16Array(n * SS);
-    this.area = new Float32Array(n * 3); this.lvl = new Float32Array(n); this.link = new Uint8Array(n * 4); this.thru = new Uint16Array(n * 3); this.lab = new Uint8Array(SS); this.stk = new Uint8Array(SS * 5); this.dirty = new Set(); this.fresh = new Set(); this.bursts = []; this.chg = new Float64Array((n >> 5) + 1).fill(-9); this.net = null; this.quiet = false; this.o6 = [0, 0, 0, 0, 0, 0]; this.bf = new Int32Array(64);
-    this.count = [0, 0, 0]; this.score = [0, 0, 0]; this.events = []; this.t = 0; this.over = false;
-    this.conn = [0, 1, 2].map(() => new Uint8Array(n)); this.connT = 0;
-    this.connE = [0, 1, 2].map(() => new Uint8Array(n * 4)); this.G = new Float32Array(n * 4 + 4); this.prev = new Int32Array(n * 4 + 4); this.seen = new Int32Array(n * 4 + 4); this.stamp = 0;
+    this.area = new Float32Array(n * NT); this.tot = new Float32Array(n); this.lvl = new Float32Array(n); this.link = new Uint8Array(n * 4); this.thru = new Uint16Array(n * NT); this.lab = new Uint8Array(SS); this.stk = new Uint8Array(SS * 5); this.dirty = new Set(); this.fresh = new Set(); this.bursts = []; this.chg = new Float64Array((n >> 5) + 1).fill(-9); this.net = null; this.quiet = false; this.o6 = [0, 0, 0, 0, 0, 0]; this.bf = new Int32Array(64);
+    this.count = ALL.map(() => 0); this.score = ALL.map(() => 0); this.events = []; this.t = 0; this.over = false;
+    this.conn = ALL.map(() => new Uint8Array(n)); this.connT = 0;
+    this.connE = ALL.map(() => new Uint8Array(n * 4)); this.G = new Float32Array(n * 4 + 4); this.prev = new Int32Array(n * 4 + 4); this.seen = new Int32Array(n * 4 + 4); this.stamp = 0;
     this.stats = { stuck: 0, rescue: 0, port: 0, coop: 0, washed: 0, cut: 0 };
     for (const b of W.bases) for (const f of b.faces) for (let i = 0; i < SS; i++) { const q = f * SS + i, x = W.sp[q * 3], z = W.sp[q * 3 + 2], d = Math.hypot(x - b.x, z - b.z) + (noise3(x * 1.7, 0, z * 1.7) - 0.5) * 0.5; this.own[q] = b.team; this.lev[q] = 3; this.amt[q] = Math.max(0, Math.min(255, (2.62 - d) * 1600 + 128)); this.fresh.add(f); this.dirty.add(f); }
     this.relink();
     this.snails = [];
     const order = ['tank', 'scout', 'mason', 'all'];
-    for (let t = 0; t < 3; t++) {
+    for (let t = 0; t < NT; t++) {
       let roles = opt.comp ? opt.comp[t] : order.slice(0, this.R.teamSize); // comp: feste Rollen je Team, für Testspiele
       if (t === opt.team) { roles = [opt.role].concat(order.filter(r => r !== opt.role)).slice(0, this.R.teamSize); }
       roles.forEach((role, i) => this.snails.push(this.makeSnail(t, role, i, t === opt.team && i === 0)));
@@ -292,17 +276,19 @@ class Game {
   toAI(s) { Object.assign(s, { human: false, wish: null, act: false, thick: false, mode: s.port > 0 ? 'port' : 'idle', path: null, pi: 0, goal: null, mate: null, think: this.rand() * 0.6, wait: 0, stuckT: 0, homeFail: 0 }); }
   emit(type, d) { this.events.push(Object.assign({ type }, d)); }
   get phase() { return PHASES[this.pi]; }
+  get alarm() { const n = PHASES[this.pi + 1]; return !this.over && n && (n.kind === 'heat' || n.kind === 'rain') && this.phase.kind !== 'rain' ? n : null; } // was als Nächstes Wege bedroht
   get coop() { return !!this.phase && this.phase.kind === 'coop'; }
   addScore(t, v, why, at) { this.score[t] = Math.max(0, this.score[t] + v); this.emit('score', { team: t, v, why, at }); }
 
   // ---------- Phasen ----------
   need(g) {
     const k = this.R.need * this.R.teamSize / 3;
-    return Math.round(k * (g.perm ? (g.owner < 0 ? 28 : 42) : g.type === 'amph' ? 105 : g.type === 'light' ? 175 : 55));
+    return Math.round(k * (g.team >= 0 ? 40 + 20 * g.stage : g.perm ? (g.owner < 0 ? 28 : 42) : g.type === 'amph' ? 52 : g.type === 'light' ? 120 : 55));
   }
   accepts(g, t) {
     const p = this.phase; if (!p || this.over) return 0;
-    if (p.id === 'heat') return g.type === 'boat' ? 0 : 999;
+    if (p.id === 'heat') return g.type === 'boat' || (g.team >= 0 && g.team !== t) ? 0 : 999;
+    if (g.team >= 0) return g.team === t ? this.need(g) - g.amt[t] : 0;
     if (g.perm) return g.owner === t ? 0 : this.need(g) - g.amt[t];
     if (g.type === 'amph') { if (p.id === 'mix') return g.pair.includes(t) ? Math.max(0, this.need(g) - g.amt[t]) : 0; return p.id === 'flip' ? 999 : 0; }
     if (g.type === 'light') return p.id === 'light' ? Math.max(0, this.need(g) - g.amt[t]) : p.id === 'final' ? 999 : 0;
@@ -316,9 +302,9 @@ class Game {
     if (!p) { this.finish(); return; }
     this.left = this.dur = p.dur * (p.kind === 'rain' ? 1 : this.R.time); this.warned = false;
     const G = this.W.goals;
-    if (p.id === 'mix' || p.id === 'flip') for (const g of G) if (g.type === 'amph') { g.amt = [0, 0, 0]; g.done = false; }
-    if (p.id === 'light' || p.id === 'final') for (const g of G) if (g.type === 'light') { g.amt = [0, 0, 0]; g.done = false; }
-    this.hot = [0, 0, 0]; if (p.kind === 'heat') this.bursts = [];
+    if (p.id === 'mix' || p.id === 'flip') for (const g of G) if (g.type === 'amph') { g.amt = ALL.map(() => 0); g.done = false; }
+    if (p.id === 'light' || p.id === 'final') for (const g of G) if (g.type === 'light') { g.amt = ALL.map(() => 0); g.done = false; }
+    this.hot = ALL.map(() => 0); if (p.kind === 'heat') this.bursts = [];
     if (p.kind === 'rain') this.startRain(p);
     for (const s of this.snails) if (!s.human && s.mode !== 'stuck' && s.mode !== 'port') s.think = this.rand() * 0.8;
     this.emit('phase', { phase: p });
@@ -337,25 +323,25 @@ class Game {
   }
   endPhase(p) {
     const G = this.W.goals, rank = (g, pts) => {
-      const o = [0, 1, 2].filter(t => g.amt[t] > 0.5).sort((a, b) => g.amt[b] - g.amt[a]);
+      const o = ALL.filter(t => g.amt[t] > 0.5).sort((a, b) => g.amt[b] - g.amt[a]);
       o.forEach((t, i) => this.addScore(t, pts[i], g.name, g)); if (o.length) g.owner = o[0]; g.done = true;
     };
     if (p.id === 'mix') {
       const A = G.filter(g => g.type === 'amph'), n = A.filter(g => g.done).length;
-      if (n === 3) { [0, 1, 2].forEach(t => this.addScore(t, 30, 'Alle Mischfarben')); this.stats.coop++; }
-      this.emit('result', { ok: n === 3, text: n === 3 ? 'Alle drei Mischfarben geschafft: 30 Punkte extra für jedes Team.' : n + ' von 3 Amphoren gefüllt. Der gemeinsame Bonus ist weg.' });
+      if (n === 4) { ALL.forEach(t => this.addScore(t, 30, 'Alle Mischfarben')); this.stats.coop++; }
+      this.emit('result', { ok: n === 4, text: n === 4 ? 'Alle vier Mischfarben geschafft: 30 Punkte extra für jedes Team.' : n + ' von 4 Amphoren gefüllt. Der gemeinsame Bonus ist weg.' });
     }
-    if (p.id === 'flip') for (const g of G) if (g.type === 'amph') { rank(g, [45, 20, 5]); if (g.owner >= 0) this.burst(g, g.owner, 3, 2); }
+    if (p.id === 'flip') for (const g of G) if (g.type === 'amph') { rank(g, [45, 20, 10, 5]); if (g.owner >= 0) this.burst(g, g.owner, 3, 2); }
     if (p.id === 'light') {
       const g = G[0]; this.lightOk = g.done; if (g.done) this.stats.coop++;
-      [0, 1, 2].forEach(t => this.addScore(t, g.done ? 60 : -30, g.done ? 'Leuchtturm' : 'Unwetter'));
+      ALL.forEach(t => this.addScore(t, g.done ? 60 : -30, g.done ? 'Leuchtturm' : 'Unwetter'));
       this.emit('result', { ok: g.done, text: g.done ? 'Der Leuchtturm strahlt: 60 Punkte für jedes Team, der Sturm zieht vorbei.' : 'Der Leuchtturm blieb dunkel: Alle verlieren 30 Punkte.' });
     }
-    if (p.id === 'final') rank(G[0], [100, 50, 20]);
+    if (p.id === 'final') rank(G[0], [100, 60, 30, 10]);
   }
   finish() {
     this.over = true;
-    this.total = this.count.map(Math.round); [0, 1, 2].forEach(t => this.addScore(t, Math.round(this.count[t] / 10), 'Bunte Stadt'));
+    this.total = this.count.map(Math.round); ALL.forEach(t => this.addScore(t, Math.round(this.count[t] / 10), 'Bunte Stadt'));
     for (const g of this.W.goals) if (g.owner >= 0) this.burst(g, g.owner, g.type === 'light' ? 9 : 7, 2);
     this.emit('over', {});
   }
@@ -363,8 +349,8 @@ class Game {
   // ---------- Farbe ----------
   put(q, f, t, a, l) { // einen Messpunkt setzen und Flächen mitzählen
     const i = q - f * SS, w = WGT[i], o = this.own[q];
-    if (this.amt[q] >= 128) { this.area[f * 3 + o] -= w; this.count[o] -= w; this.lvl[f] -= w * this.lev[q]; }
-    this.own[q] = t; this.amt[q] = a; this.lev[q] = l; if (a >= 128) { this.area[f * 3 + t] += w; this.count[t] += w; this.lvl[f] += w * l; }
+    if (this.amt[q] >= 128) { this.area[f * NT + o] -= w; this.tot[f] -= w; this.count[o] -= w; this.lvl[f] -= w * this.lev[q]; }
+    this.own[q] = t; this.amt[q] = a; this.lev[q] = l; if (a >= 128) { this.area[f * NT + t] += w; this.tot[f] += w; this.count[t] += w; this.lvl[f] += w * l; }
     this.fresh.add(f); this.dirty.add(f); this.chg[f >> 5] = this.t; if (this.net && !this.quiet) this.net.add(f);
   }
   near4(f, r, x, y, z) { // Felder rund um einen Punkt
@@ -375,7 +361,8 @@ class Game {
   // Pinselabdruck genau unter der Schnecke; gibt die verbrauchte Farbe zurück
   brush(s) {
     if (this.heat) return 0;
-    const W = this.W, t = s.team, [u, v] = W.uv(s.face, s.p), o = W.surf(s.face, u, v, this.o6), x = o[0], y = o[1], z = o[2], r = BR * (0.55 + 0.45 * ROLES[s.role].size) * (0.93 + 0.14 * noise3(x * 2.2, y * 2.2, z * 2.2));
+    if (s.skip && this.onOwn(s)) return 0;
+    const W = this.W, t = s.team, [u, v] = W.uv(s.face, s.p), o = W.surf(s.face, u, v, this.o6), x = o[0], y = o[1], z = o[2], ro = ROLES[s.role], r = BR * ro.wid * (0.93 + 0.14 * noise3(x * 2.2, y * 2.2, z * 2.2));
     const n = this.near4(s.face, r, x, y, z), sp = W.sp, add = s.role === 'mason' ? 2 : 1, now = this.t * 10 | 0, over = s.cutting; let c = 0, cut = 0;
     for (let i = 0; i < n; i++) {
       const f = this.bf[i]; if (W.base[f] >= 0) continue;
@@ -384,9 +371,9 @@ class Game {
         const a = Math.max(0, Math.min(255, ((r - Math.sqrt(d2)) / 0.16 + 0.5) * 255)) | 0, ca = this.amt[q], co = this.own[q], w = WGT[j], left = s.tank - c; if (!a) continue;
         if (ca >= 128 && co !== t) {
           if (!over) continue;
-          if (a >= 128) { const k = w * INKCOST * this.R.over[this.lev[q]]; if (left < k) continue; c += k; cut += w; this.put(q, f, t, a, 1); this.tch[q] = now; } else this.put(q, f, co, Math.min(ca, 255 - a), this.lev[q]);
+          if (a >= 128) { const k = w * INKCOST * this.R.over[this.lev[q]]; if (left < k) continue; c += k; cut += w; this.put(q, f, t, a, ro.lev); this.tch[q] = now; } else this.put(q, f, co, Math.min(ca, 255 - a), this.lev[q]);
         } else if (co !== t || a > ca) {
-          if (a >= 128 && !(co === t && ca >= 128)) { const l = s.thick && left > 1 ? 1 + add : 1, k = w * INKCOST * (l > 1 ? 2 : 1); if (left < k) continue; c += k; this.put(q, f, t, a, l); this.tch[q] = now; }
+          if (a >= 128 && !(co === t && ca >= 128)) { const l = s.thick && left > 1 ? Math.min(3, ro.lev + add) : ro.lev, k = w * INKCOST * (add > 1 ? Math.min(2, l) : l); if (left < k) continue; c += k; this.put(q, f, t, a, l); this.tch[q] = now; }
           else if (a > ca) this.put(q, f, t, a, this.lev[q]);
         }
         if (s.thick && this.own[q] === t && this.amt[q] >= 128 && this.lev[q] < 3 && now - this.tch[q] > 15 && s.tank - c > 0.5) { c += w * INKCOST; this.put(q, f, t, this.amt[q], Math.min(3, this.lev[q] + add)); this.tch[q] = now; }
@@ -408,8 +395,8 @@ class Game {
   }
   relink() { // welche Teams haben an welcher Feldkante durchgehende Farbe
     for (const f of this.fresh) for (let k = 0; k < 4; k++) { let m = 0; for (const e of EDGE[k]) { const q = f * SS + e; if (this.amt[q] >= 128) m |= 1 << this.own[q]; } this.link[f * 4 + k] = m; }
-    for (const f of this.fresh) { const b = f * SS, L = this.lab; L.fill(0); this.thru[f * 3] = this.thru[f * 3 + 1] = this.thru[f * 3 + 2] = 0;
-      for (let i = 0; i < SS; i++) if (!L[i] && this.amt[b + i] >= 128) { const m = this.flood(f, i, 1); let x = 0; for (let k = 0; k < 4; k++) if (m >> k & 1) x |= m << (k * 4); this.thru[f * 3 + this.own[b + i]] |= x; } }
+    for (const f of this.fresh) { const b = f * SS, L = this.lab; L.fill(0); this.thru.fill(0, f * NT, f * NT + NT);
+      for (let i = 0; i < SS; i++) if (!L[i] && this.amt[b + i] >= 128) { const m = this.flood(f, i, 1); let x = 0; for (let k = 0; k < 4; k++) if (m >> k & 1) x |= m << (k * 4); this.thru[f * NT + this.own[b + i]] |= x; } }
     this.fresh.clear();
   }
   flood(f, i0, id) { // zusammenhängender Farbfleck innerhalb eines Feldes; liefert die berührten Kanten
@@ -421,14 +408,19 @@ class Game {
   fl(b, i, t, id, n) { if (!this.lab[i] && this.amt[b + i] >= 128 && this.own[b + i] === t) { this.lab[i] = id; this.stk[n++] = i; } return n; }
   patch(s) { this.lab.fill(0); if (this.W.base[s.face] === s.team) return 15; return this.at(s.face, s.p) === s.team ? this.flood(s.face, this.lq - s.face * SS, 1) : 0; }
   at(f, p) { const [u, v] = this.W.uv(f, p), q = f * SS + Math.round((v + 0.5) * (S - 1)) * S + Math.round((u + 0.5) * (S - 1)); this.lq = q; return this.amt[q] >= 128 ? this.own[q] : -1; }
+  hugs(f, p, t, r) { // eigene Farbe höchstens r entfernt?
+    const sp = this.W.sp, [u, v] = this.W.uv(f, p), o = this.W.surf(f, u, v, this.o6), x = o[0], y = o[1], z = o[2];
+    for (let i = this.near4(f, r, x, y, z); i--;) for (let q = this.bf[i] * SS, e = q + SS; q < e; q++) if (this.amt[q] >= 128 && this.own[q] === t && Math.hypot(sp[q * 3] - x, sp[q * 3 + 1] - y, sp[q * 3 + 2] - z) < r) return true;
+    return false;
+  }
   open(s, f) { const b = this.W.base[f]; return f >= 0 && this.W.walk[f] && (b < 0 || b === s.team); }
   onOwn(s) { return this.W.base[s.face] === s.team || this.at(s.face, s.p) === s.team; }
   // Geschätzte Farbkosten, um über Kante k ins Feld g zu kommen (für die Wegsuche)
   cost(s, f, k, g) {
     if (this.W.base[g] === s.team || this.link[f * 4 + k] >> s.team & 1) return 0;
     if (this.heat) return 1e6;
-    const A = this.area, a = A[g * 3 + s.team], fo = A[g * 3] + A[g * 3 + 1] + A[g * 3 + 2] - a, wh = Math.max(0, 0.9 - a - fo);
-    if (fo < 0.1) return wh; return wh + Math.min(0.85, fo) * this.R.over[Math.max(1, Math.min(3, Math.round(this.lvl[g] / (a + fo))))];
+    const A = this.area, a = A[g * NT + s.team], fo = this.tot[g] - a, ro = ROLES[s.role], wh = Math.max(0, 0.9 - a - fo) * ro.wid * ro.lev;
+    if (fo < 0.1) return wh; return wh + Math.min(0.85, fo) * ro.wid * this.R.over[Math.max(1, Math.min(3, Math.round(this.lvl[g] / (a + fo))))];
   }
   // ---------- Kriechen: läuft über jede Kante weiter, auch an Wand und Decke ----------
   move(s, dist) {
@@ -470,11 +462,14 @@ class Game {
   }
   pass(s) { return s.cutting = s.tank > (s.track ? 0.6 : 0.3); } // übermalen kostet viel und bremst
   get heat() { return !!this.phase && this.phase.kind === 'heat'; }
+  ahead(s) { // Liegt die eigene Spur schon vor der Schnecke? Dann kriecht sie gratis und malt nicht nach
+    if (!this.onOwn(s)) return false; const g = { team: s.team, face: s.face, p: s.p.slice(), h: s.h.slice() }; this.move(g, BR * ROLES[s.role].wid * 1.1 + 0.06); return this.onOwn(g);
+  }
   go(s, dist) {
     const n = DIRS[this.W.dir[s.face]], h = s.h, c = [n[1] * h[2] - n[2] * h[1], n[2] * h[0] - n[0] * h[2], n[0] * h[1] - n[1] * h[0]]; let why = '';
     for (const a of [0, 0.5, -0.5, 0.95, -0.95, 1.3, -1.3]) { // sonst an der Farbkante entlanggleiten
       const q = a ? h.map((v, i) => v * Math.cos(a) + c[i] * Math.sin(a)) : h, w = this.test(s, q, dist); if (!a) why = w; if (w) continue;
-      s.h = q.slice(); this.move(s, dist * Math.cos(a)); const used = this.brush(s); if (s.track) s.track(dist * Math.cos(a), used); return Math.abs(a) > 1 ? why : '';
+      s.h = q.slice(); this.move(s, dist * Math.cos(a)); s.skip = !s.thick && !s.cutting && this.ahead(s); const used = this.brush(s); if (s.track) s.track(dist * Math.cos(a), used); return Math.abs(a) > 1 ? why : '';
     }
     return why;
   }
@@ -485,7 +480,7 @@ class Game {
     this.t += dt; this.left -= dt;
     if (this.phase.kind === 'rain') this.rain();
     const nx = PHASES[this.pi + 1];
-    if (!this.warned && this.left < 10 && nx && this.phase.kind !== 'rain') { this.warned = true; if (nx.id !== 'storm') this.emit('soon', { phase: nx }); }
+    if (!this.warned && this.left < (this.alarm ? WARN : 10) && nx && this.phase.kind !== 'rain') { this.warned = true; this.emit('soon', { phase: nx }); }
     if (this.left <= 0) { this.nextPhase(); if (this.over) return; }
     this.connT -= dt; if (this.connT <= 0) { this.connT = 0.4; this.connect(); }
     for (const s of this.snails) this.stepSnail(s, dt);
@@ -493,10 +488,10 @@ class Game {
   }
   connect() {
     const W = this.W;
-    for (let t = 0; t < 3; t++) {
+    for (let t = 0; t < NT; t++) {
       const c = this.conn[t], E = this.connE[t], q = []; c.fill(0); E.fill(0); const add = (f, k) => { const e = f * 4 + k; if (!E[e]) { E[e] = 1; c[f] = 1; q.push(e); } };
       for (const f of W.bases[t].faces) for (let k = 0; k < 4; k++) add(f, k);
-      for (let i = 0; i < q.length; i++) { const e = q[i], f = e >> 2, k = e & 3, g = W.nb[e], m = this.thru[f * 3 + t] >> (k * 4) & 15; for (let j = 0; j < 4; j++) if (m >> j & 1) add(f, j); if (g >= 0 && W.walk[g] && this.link[e] >> t & 1) add(g, W.rev[e]); }
+      for (let i = 0; i < q.length; i++) { const e = q[i], f = e >> 2, k = e & 3, g = W.nb[e], m = this.thru[f * NT + t] >> (k * 4) & 15; for (let j = 0; j < 4; j++) if (m >> j & 1) add(f, j); if (g >= 0 && W.walk[g] && this.link[e] >> t & 1) add(g, W.rev[e]); }
     }
     for (const s of this.snails) { const m = this.patch(s); s.lk = W.base[s.face] === s.team || [0, 1, 2, 3].some(k => m >> k & 1 && this.connE[s.team][s.face * 4 + k]); }
   }
@@ -552,8 +547,8 @@ class Game {
     if (this.heat) { const v = Math.min(s.tank, 18 * dt), h = this.hot; s.tank -= v; s.giving = 1; h[s.team] += v; if (h[s.team] >= 10) { h[s.team] -= 10; this.addScore(s.team, 4, 'Lieferung', g); } return; }
     const v = Math.min(s.tank, 18 * dt, room); s.tank -= v; g.amt[s.team] += v; s.giving = 1;
     const need = this.need(g), full = g.amt[s.team] >= need - 0.01, id = this.phase.id;
-    if (g.perm && full) { g.owner = s.team; g.amt = [0, 0, 0]; this.addScore(s.team, 25, g.name, g); this.burst(g, s.team, 4, 2); this.emit('done', { g }); }
-    else if (g.type === 'boat' && full) { g.owner = s.team; g.done = true; this.addScore(s.team, 45, 'Boot', g); this.burst(g, s.team, 3, 2); this.emit('done', { g }); if (W1(this, 'boat')) this.left = Math.min(this.left, 3); }
+    if (g.perm && full) { g.owner = s.team; g.amt = ALL.map(() => 0); this.addScore(s.team, g.team >= 0 ? (g.far ? 45 : 30) + 10 * g.stage : 25, g.name, g); g.stage++; this.burst(g, s.team, 4, 2); this.emit('done', { g }); }
+    else if (g.type === 'boat' && full) { g.owner = s.team; g.done = true; this.addScore(s.team, 45, 'Boot', g); this.burst(g, s.team, 3, 2); this.emit('done', { g }); if (W1(this, 'boat')) this.left = Math.min(this.left, WARN); }
     else if (id === 'mix' && g.type === 'amph' && !g.done && g.pair.every(t => g.amt[t] >= need - 0.01)) { g.done = true; g.pair.forEach(t => this.addScore(t, 40, g.name, g)); this.emit('done', { g }); if (W1(this, 'amph')) this.left = Math.min(this.left, 4); }
     else if (id === 'light' && g.type === 'light' && !g.done && g.amt.every(a => a >= need - 0.01)) { g.done = true; this.emit('done', { g }); this.left = Math.min(this.left, 3); }
   }
@@ -569,8 +564,8 @@ class Game {
     const pop = () => { const f = hf[0], c = hc[0], lf = hf.pop(), lc = hc.pop(), n = hf.length; if (n) { let i = 0; for (;;) { let j = 2 * i + 1; if (j >= n) break; if (j + 1 < n && hc[j + 1] < hc[j]) j++; if (hc[j] >= lc) break; hf[i] = hf[j]; hc[i] = hc[j]; i = j; } hf[i] = lf; hc[i] = lc; } return [f, c]; };
     G[S0] = 0; seen[S0] = st; prev[S0] = -1; push(S0, 0); let end = -1; const face = e => e === S0 ? s.face : e >> 2;
     // Kosten von Zustand e über Kante k: gratis, wenn der eigene Fleck beide Kanten verbindet
-    const step = (e, k) => { const f = face(e), g = W.nb[f * 4 + k]; let c = this.cost(s, f, k, g); const ok = W.base[f] === t || (e === S0 ? m0 >> k & 1 : this.thru[f * 3 + t] >> ((e & 3) * 4 + k) & 1);
-      if (!ok) { const a = this.area[f * 3 + t], fo = this.area[f * 3] + this.area[f * 3 + 1] + this.area[f * 3 + 2] - a, link = this.link[f * 4 + k] >> t & 1; if (link || a > 0.05) c += this.heat ? 1e6 : fo > 0.08 ? 0.5 * this.R.over[Math.max(1, Math.min(3, Math.round(this.lvl[f] / (a + fo))))] : 0.35; } return c; };
+    const step = (e, k) => { const f = face(e), g = W.nb[f * 4 + k]; let c = this.cost(s, f, k, g); const ok = W.base[f] === t || (e === S0 ? m0 >> k & 1 : this.thru[f * NT + t] >> ((e & 3) * 4 + k) & 1);
+      if (!ok) { const a = this.area[f * NT + t], fo = this.tot[f] - a, link = this.link[f * 4 + k] >> t & 1; if (link || a > 0.05) c += this.heat ? 1e6 : fo > 0.08 ? 0.5 * ROLES[s.role].wid * this.R.over[Math.max(1, Math.min(3, Math.round(this.lvl[f] / (a + fo))))] : 0.35; } return c; };
     while (hf.length) {
       const [e, c] = pop(); if (c > G[e] + 1e-4) continue; const f = face(e);
       if (typeof target === 'number' ? f === target : target(f)) { end = e; break; }
@@ -609,22 +604,23 @@ class Game {
     // 2. Auftanken
     if (s.tank < s.cap * 0.3 || (W.base[s.face] === s.team && s.tank < s.cap - 0.5)) { if (W.base[s.face] === s.team) { s.path = null; s.mode = 'idle'; return; } return this.goHome(s); }
     // 3. Gegnerischen Weg kappen
-    if (this.phase.kind === 'comp' && s.role === 'scout' && this.rand() < 0.3) {
-      const e = [0, 1, 2].filter(t => t !== s.team).sort((a, b) => this.score[b] - this.score[a])[0]; let best = -1, bd = 1e9;
-      for (let i = 0; i < 300; i++) { const f = this.rand() * W.nF | 0; if (this.area[f * 3 + e] < 0.5 || W.base[f] >= 0 || this.lvl[f] > 2.2 || !this.conn[e][f]) continue; const d = Math.hypot(W.c[f * 3] - s.p[0], W.c[f * 3 + 2] - s.p[2]) + Math.abs(W.dist[e][f] - 8); if (d < bd) { bd = d; best = f; } }
-      if (best >= 0) { const p = this.plan(s, best, 0.6); if (p && p.paint < s.tank - 5) { s.thick = false; s.goal = null; s.cutN = 1; return this.setPath(s, p, 'cut'); } }
+    const hot = this.alarm && this.alarm.kind === 'heat' && this.left < 30; // vor der Mittagshitze lohnt sich das Kappen besonders
+    if ((this.phase.kind === 'comp' || hot) && s.role === 'scout' && this.rand() < (hot ? 0.8 : 0.3)) {
+      const e = ALL.filter(t => t !== s.team).sort((a, b) => this.score[b] - this.score[a])[0]; let best = -1, bd = 1e9;
+      for (let i = 0; i < 300; i++) { const f = this.rand() * W.nF | 0; if (this.area[f * NT + e] < 0.5 || W.base[f] >= 0 || this.lvl[f] > 2.2 || !this.conn[e][f]) continue; const d = Math.hypot(W.c[f * 3] - s.p[0], W.c[f * 3 + 2] - s.p[2]) + Math.abs(W.dist[e][f] - 8); if (d < bd) { bd = d; best = f; } }
+      if (best >= 0) { const p = this.plan(s, best, 0.6); if (p && p.paint < s.tank - 5) { s.thick = false; s.goal = null; const n = p.length - 1; if (n > 0) for (let k = 0; k < 4; k++) if (W.nb[p[n] * 4 + k] === p[n - 1]) { const x = W.nb[p[n] * 4 + (k ^ 1)]; if (x >= 0 && this.open(s, x)) p.push(x); } return this.setPath(s, p, 'cut'); } }
     }
     // 4. Farbe zu einem Ziel bringen
     let best = null, bu = 0;
     for (const g of W.goals) {
-      const room = this.accepts(g, s.team); if (room <= 0.5 || (this.heat && !g.pad.some(f => this.conn[s.team][f] && this.area[f * 3 + s.team] > 0.2))) continue;
-      const w = g.perm ? (g.owner < 0 ? 1 : 0.55) : this.coop ? 4 : 3.2, d = Math.hypot(g.x - s.p[0], (g.y - s.p[1]) * 1.5, g.z - s.p[2]);
+      const room = this.accepts(g, s.team); if (room <= 0.5 || (this.heat && !g.pad.some(f => this.conn[s.team][f] && this.area[f * NT + s.team] > 0.2))) continue;
+      const w = g.team >= 0 ? (g.far ? 2.4 : 1.7) : g.perm ? (g.owner < 0 ? 1 : 0.55) : this.coop ? 4 : 3.2, d = Math.hypot(g.x - s.p[0], (g.y - s.p[1]) * 1.5, g.z - s.p[2]);
       const coming = mates.filter(m => m.goal === g).reduce((a, m) => a + m.tank, 0);
       const u = w * (0.75 + 0.5 * this.rand()) / (d + 9) / (1 + 0.5 * mates.filter(m => m.goal === g).length) * (coming > room ? 0.25 : 1);
       if (u > bu) { bu = u; best = g; }
     }
     if (!best) { s.wish = null; if (W.base[s.face] !== s.team) return this.goHome(s); s.mode = 'idle'; return; }
-    const pads = best.pad.filter(f => !this.heat || (this.conn[s.team][f] && this.area[f * 3 + s.team] > 0.2)).map(f => [f, Math.hypot(W.c[f * 3] - s.p[0], W.c[f * 3 + 2] - s.p[2])]).sort((a, b) => a[1] - b[1]).slice(0, 5), pad = pads[this.rand() * pads.length | 0][0];
+    const pads = best.pad.filter(f => !this.heat || (this.conn[s.team][f] && this.area[f * NT + s.team] > 0.2)).map(f => [f, Math.hypot(W.c[f * 3] - s.p[0], W.c[f * 3 + 2] - s.p[2])]).sort((a, b) => a[1] - b[1]).slice(0, 5), pad = pads[this.rand() * pads.length | 0][0];
     s.thick = false; const p = this.plan(s, pad, this.coop ? 1.6 : 0.9); if (!p) { s.mode = 'idle'; return; }
     s.goal = best; this.setPath(s, p, 'go'); s.lay = s.role === 'mason';
   }
@@ -687,6 +683,6 @@ class Game {
 const W0 = (g, s) => { const i = g.W.padOf[s.face]; return i >= 0 && g.accepts(g.W.goals[i], s.team) > 0 ? i : -1; };
 const W1 = (g, type) => g.W.goals.every(o => o.type !== type || o.done);
 
-const api = { S, SS, ROUND, noise3, Game, RULES, ROLES, TEAMS, MIX, PHASES, DIRS, TANG, N, H, MID, K, buildWorld };
+const api = { S, SS, ROUND, noise3, Game, RULES, ROLES, TEAMS, MIX, PHASES, NT, ALL, WARN, DIRS, TANG, N, H, MID, K, buildWorld };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; root.Sim = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

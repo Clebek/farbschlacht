@@ -1,6 +1,6 @@
 // Farbschlacht: Eingabe, Anzeige, Ton und Spielschleife
 {
-const $ = i => document.getElementById(i), { Game, RULES, ROLES, TEAMS, MIX } = Sim, el = (c, h = '') => { const d = document.createElement('div'); d.className = c; d.innerHTML = h; return d; };
+const $ = i => document.getElementById(i), { Game, RULES, ROLES, TEAMS, MIX, ALL } = Sim, el = (c, h = '') => { const d = document.createElement('div'); d.className = c; d.innerHTML = h; return d; };
 let view, game, match = null, link = null, state = 'menu', acc = 0, last = 0, mute = false, map = false;
 const keys = new Set();
 
@@ -8,9 +8,9 @@ const keys = new Set();
 const SL = [
   ['teamSize', 'Schnecken pro Team', 2, 4, 1], ['tank', 'Farbspeicher', 20, 80, 5], ['speed', 'Tempo', 3, 8, 0.5], ['enemySpeed', 'Tempo der Gegner', 0.5, 1.3, 0.05],
   ['time', 'Dauer der Events', 0.5, 2, 0.1], ['need', 'Farbbedarf der Ziele', 0.5, 2, 0.1], ['o1', 'Dünne Spur übermalen', 1, 10, 1], ['o2', 'Mittlere Spur übermalen', 1, 12, 1], ['o3', 'Dicke Spur übermalen', 1, 25, 1]];
-const DEF = { name: ['Mira', 'Theo', 'Nikos', 'Lola', 'Pelle', 'Juno'][Math.random() * 6 | 0], team: 2, role: 'all', teamSize: 3, tank: 40, speed: 5, enemySpeed: 0.95, time: 1, need: 1, o1: 3, o2: 6, o3: 9 };
-let set = { ...DEF }; try { set = { ...DEF, ...JSON.parse(localStorage.getItem('farbschlacht2') || '{}') }; } catch (e) {}
-const save = () => { try { localStorage.setItem('farbschlacht2', JSON.stringify(set)); } catch (e) {} };
+const DEF = { name: ['Mira', 'Theo', 'Nikos', 'Lola', 'Pelle', 'Juno'][Math.random() * 6 | 0], team: 3, role: 'all', teamSize: 3, tank: 40, speed: 5, enemySpeed: 0.95, time: 1, need: 1, o1: 3, o2: 6, o3: 9 };
+let set = { ...DEF }; try { const old = JSON.parse(localStorage.getItem('farbschlacht2') || '{}'); set = { ...DEF, ...(old.name ? { name: old.name } : {}), ...JSON.parse(localStorage.getItem('farbschlacht3') || '{}') }; } catch (e) {}
+const save = () => { try { localStorage.setItem('farbschlacht3', JSON.stringify(set)); } catch (e) {} };
 function drawMenu() {
   $('teams').innerHTML = TEAMS.map((t, i) => `<button data-t="${i}" style="--t:var(--${t.key})" aria-pressed="${set.team === i}">${t.name}</button>`).join('');
   $('roles').innerHTML = Object.entries(ROLES).map(([k, r]) => `<button data-r="${k}" aria-pressed="${set.role === k}">${r.name}<small>${r.info}</small></button>`).join('');
@@ -70,7 +70,7 @@ function lobby(dt) { // Liste der Anwesenden; beginnt jemand eine Partie, geht e
 }
 function finish() {
   state = 'end'; view.mode = 'end'; view.over = 0; if (document.pointerLockElement) document.exitPointerLock(); $('hud').hidden = true;
-  const s = game.score, o = [0, 1, 2].sort((a, b) => s[b] - s[a]), me = game.human.team; $('endTitle').textContent = o[0] === me ? 'Gewonnen! Die Stadt leuchtet.' : `Team ${TEAMS[o[0]].name} gewinnt.`;
+  const s = game.score, o = ALL.slice().sort((a, b) => s[b] - s[a]), me = game.human.team; $('endTitle').textContent = o[0] === me ? 'Gewonnen! Die Stadt leuchtet.' : `Team ${TEAMS[o[0]].name} gewinnt.`;
   $('endRows').innerHTML = o.map(t => `<div class="er" style="--t:${COL[t]}"><b>${TEAMS[t].name}</b><div><i style="width:0" data-w="${s[t] / Math.max(1, s[o[0]]) * 100}"></i></div><span>${s[t]} Punkte, ${game.total[t]} Felder</span></div>`).join('');
   $('endNote').textContent = `Koop-Events geschafft: ${game.stats.coop} von 2. Rettungen: ${game.stats.rescue}. Vom Regen abgewaschen: ${Math.round(game.stats.washed)} Felder.`;
   tune(o[0] === me ? [0, 4, 7, 12, 16] : [7, 4, 0]); setTimeout(() => { if (state !== 'end') return; $('end').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.er i').forEach(i => i.style.width = i.dataset.w + '%'))); }, 2600);
@@ -120,15 +120,17 @@ function mark(id, x, y, z, html, cls, col, always) {
 }
 function goalMarks() {
   const G = game, h = G.human, p = G.phase; marks.forEach(m => m.live = false); if (!p) return;
-  const close = G.heat ? G.W.goals.filter(g => g.pad.some(f => G.conn[h.team][f] && G.area[f * 3 + h.team] > 0.2)).sort((a, b) => Math.hypot(a.x - h.p[0], a.z - h.p[2]) - Math.hypot(b.x - h.p[0], b.z - h.p[2])).slice(0, 3) : [];
+  const close = G.heat ? G.W.goals.filter(g => g.pad.some(f => G.conn[h.team][f] && G.area[f * Sim.NT + h.team] > 0.2) && G.accepts(g, h.team) > 0).sort((a, b) => Math.hypot(a.x - h.p[0], a.z - h.p[2]) - Math.hypot(b.x - h.p[0], b.z - h.p[2])).slice(0, 3) : [];
   for (const g of G.W.goals) {
-    const room = G.accepts(g, h.team), d = Math.hypot(g.x - h.p[0], g.z - h.p[2]); if (room <= 0) continue; const main = !g.perm || G.heat, y = g.y + view.goals[g.id].h, need = G.need(g);
-    let t; if (G.heat) { if (!close.includes(g)) continue; t = g.type === 'amph' ? 'Amphore' : g.name; } else if (main) t = `${g.type === 'amph' ? g.name.split(' ')[1] : g.name}${room < 900 ? ': noch ' + Math.ceil(room) : ''}`; else { if (d > 17 && !map) continue; t = `${g.name} ${Math.floor(g.amt[h.team])}/${need}`; }
-    mark('g' + g.id, g.x, y, g.z, t, '', main ? (g.pair && p.id === 'mix' ? MIXC['' + g.pair[0] + g.pair[1]] : KIND[p.kind][1]) : g.owner >= 0 ? COL[g.owner] : '#9fb0cc', main);
+    const room = G.accepts(g, h.team), d = Math.hypot(g.x - h.p[0], g.z - h.p[2]); if (room <= 0) continue; const mine = g.team === h.team, main = !g.perm || G.heat || mine, y = g.y + view.goals[g.id].h, need = G.need(g);
+    let t; if (G.heat) { if (!close.includes(g)) continue; t = g.type === 'amph' ? 'Amphore' : g.name; } else if (mine) t = `${g.name}: noch ${Math.ceil(room)}`; else if (main) t = `${g.type === 'amph' ? g.name.split(' ')[1] : g.name}${room < 900 ? ': noch ' + Math.ceil(room) : ''}`; else { if (d > 17 && !map) continue; t = `${g.name} ${Math.floor(g.amt[h.team])}/${need}`; }
+    mark('g' + g.id, g.x, y, g.z, t, '', mine && !G.heat ? COL[h.team] : main ? (g.pair && p.id === 'mix' ? MIXC['' + g.pair[0] + g.pair[1]] : KIND[p.kind][1]) : g.owner >= 0 ? COL[g.owner] : '#9fb0cc', main);
   }
   const b = G.W.bases[h.team]; if (h.tank < h.cap * 0.4 || map) mark('base', b.x, b.y + 4, b.z, 'Basis', 'base', COL[h.team], true);
   for (const s of G.snails) if (s.team === h.team && s !== h && s.distress) mark('s' + s.id, s.p[0], s.p[1] + 1.3, s.p[2], s.name + ' sitzt fest!', 'sos', COL[s.team], true);
   for (const s of G.snails) if (s.peer && s !== h && !(s.distress && s.team === h.team)) { const d = Math.hypot(s.p[0] - h.p[0], s.p[1] - h.p[1], s.p[2] - h.p[2]); if (d < 18 || map) mark('p' + s.id, s.p[0], s.p[1] + 1.2, s.p[2], s.name, 'pl', COL[s.team]); }
+  const eyes = G.snails.filter(s => s.team === h.team && s.role === 'scout'); // Was eine Späherin sieht, sieht das ganze Team
+  for (const s of G.snails) if (s.team !== h.team && !s.peer && eyes.some(e => Math.hypot(s.p[0] - e.p[0], s.p[1] - e.p[1], s.p[2] - e.p[2]) < (e === h ? 20 : 13))) mark('e' + s.id, s.p[0], s.p[1] + 1.2, s.p[2], ROLES[s.role].name, 'pl', COL[s.team]);
   if (map) mark('me', h.p[0], h.p[1] + 1.2, h.p[2], 'Du', 'base', COL[h.team], true);
 }
 function hint() {
@@ -142,8 +144,8 @@ function hint() {
   if (h.blocked > 0) return h.bwhy === 'dry' ? 'Zu trocken! In der Mittagshitze geht es nur auf eurer eigenen Spur weiter.' : h.bwhy === 'foreign' ? 'Gesperrt! Zum Übermalen fehlt dir Farbe.' : 'Zu wenig Farbe für neue Wege. Hol Nachschub an der Basis.';
   if (h.slow > 0) return `Du übermalst eine ${['', 'dünne', 'mittlere', 'dicke'][h.wallLev || 1]} fremde Spur. Das kostet ${G.R.over[h.wallLev || 1]}-mal so viel Farbe.`;
   if (tut === 0) return '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> zum Kriechen, Maus zum Umsehen';
-  if (tut === 1) return 'Kriech eine Hauswand hoch. Deine Spur bleibt, der Rückweg ist gratis.';
-  if (tut === 2) return 'Bring Farbe aufs Dach einer Kuppel oder zu einer Windmühle.';
+  if (tut === 1) return 'Kriech einen Turm hoch: Über die Brücken kommst du auf den Hügel und den anderen aus dem Weg.';
+  if (tut === 2) return 'Bring Farbe zu einer Kuppel mit eurer Fahne. Sie stehen drüben bei den anderen.';
   if (tut === 3) return 'Tipp: Fremde Farbe sperrt. Mit <kbd>Umschalt</kbd> wird deine Spur dicker und schwerer zu übermalen.';
   return '';
 }
@@ -157,17 +159,27 @@ function hud(dt) {
   $('tankLine').textContent = base ? (f < 1 ? 'Tankt auf …' : 'Voll') : con ? 'Weg zur Basis frei' : 'Von der Basis abgeschnitten'; $('tankLine').classList.toggle('cut', !con && !base);
   const x = hint(); if (x !== hintTxt) { hintTxt = x; $('hint').innerHTML = x; }
   const [kn, kc] = KIND[p.kind]; $('event').style.setProperty('--k', kc); $('evKind').textContent = kn; $('evTitle').textContent = p.title; $('evText').textContent = p.text; $('evTime').textContent = Math.max(0, Math.ceil(G.left)); $('evTime').classList.toggle('hot', G.left < 10 && p.kind !== 'rain'); $('evBar').firstChild.style.width = Math.max(0, G.left / G.dur) * 100 + '%';
+  alarm(G, h);
   const ty = { mix: 'amph', flip: 'amph', light: 'light', final: 'light', boats: 'boat' }[p.id];
   $('evGoals').innerHTML = !ty ? '' : W.goals.filter(g => g.type === ty).map((g, i) => {
-    const n = G.need(g), bar = (a, c, m) => `<i style="width:${Math.min(100, a / m * 100)}%;background:${c}"></i>`, sum = Math.max(1, g.amt[0] + g.amt[1] + g.amt[2]);
+    const n = G.need(g), bar = (a, c, m) => `<i style="width:${Math.min(100, a / m * 100)}%;background:${c}"></i>`, sum = Math.max(1, g.amt.reduce((a, b) => a + b, 0));
     const lab = g.type === 'amph' ? MIX['' + g.pair[0] + g.pair[1]] : g.type === 'boat' ? 'Boot ' + (i + 1) : g.name;
-    const body = p.id === 'mix' ? g.pair.map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'light' ? [0, 1, 2].map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'boats' ? `<div>${g.owner >= 0 && g.done ? bar(1, COL[g.owner], 1) : [0, 1, 2].map(t => bar(g.amt[t], COL[t], n * 3)).join('')}</div>` : `<div>${[0, 1, 2].map(t => bar(g.amt[t], COL[t], sum)).join('')}</div>`;
+    const body = p.id === 'mix' ? g.pair.map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'light' ? ALL.map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'boats' ? `<div>${g.owner >= 0 && g.done ? bar(1, COL[g.owner], 1) : ALL.map(t => bar(g.amt[t], COL[t], n * 4)).join('')}</div>` : `<div>${ALL.map(t => bar(g.amt[t], COL[t], sum)).join('')}</div>`;
     return `<div class="eg ${g.done ? 'done' : ''}">${lab}${g.done ? ' fertig' : ''}${body}</div>`;
   }).join('');
   if (link) { const hk = match.role === 'client' && performance.now() - match.lastPk > 1000, ms = Math.round((match.rtt || 0) / 10) * 10, t = !link.peers().size ? 'Allein im Raum ' + link.code : hk ? 'Verbindung hakt …' : match.role === 'host' ? `Raum ${link.code}, du leitest` : `Raum ${link.code}, ${ms} ms`; if ($('net').textContent !== t) $('net').textContent = t; $('net').className = hk ? 'bad' : ''; }
   [...$('scores').children].forEach((d, i) => { const v = d.lastChild, n = String(G.score[i]); if (v.textContent !== n) v.textContent = n; });
   const MODE = { go: 'liefert', home: 'tankt nach', rescue: 'rettet', stuck: 'sitzt fest', port: 'teleportiert', cut: 'kappt Wege', idle: 'wartet' };
   document.querySelectorAll('.mt').forEach(d => { const s = G.snails[+d.dataset.i]; d.children[1].textContent = s.human ? (s.distress ? 'sitzt fest' : 'spielt mit') : s.mate === h && s.mode === 'rescue' ? 'kommt zu dir' : MODE[s.mode] || ''; d.querySelector('i').style.width = s.tank / s.cap * 100 + '%'; d.classList.toggle('sos', s.distress); });
+}
+// Vorwarnung mit Countdown: Was kommt, und sitze ich dann fest?
+let lastTick = 0;
+const ALARM = { heat: ['Mittagshitze', 'Dann hält keine neue Farbe. Schließt Lücken und bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen. Geht nach Hause oder bleibt auf dicken Spuren.'], storm: ['Unwetter', 'Nur ein voller Leuchtturm hält es auf. Es wäscht auch starke Wege weg.'] };
+function alarm(G, h) {
+  const n = G.alarm, on = !!n && G.left <= Sim.WARN && !(n.id === 'storm' && G.W.goals[0].done), box = $('alarm'); if (box.hidden === on) box.hidden = !on; $('hud').classList.toggle('warn', on); if (!on) return;
+  const sec = Math.max(0, Math.ceil(G.left)), [name, txt] = ALARM[n.id] || ALARM[n.kind], safe = h.lk || G.W.base[h.face] === h.team;
+  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = txt; $('alYou').textContent = safe ? 'Du hast Anschluss zur Basis.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
+  if (sec <= 5 && sec !== lastTick) snd(880, 0.1, 0.1, 'square'); lastTick = sec;
 }
 let lastBlop = 0;
 function events() {
@@ -179,10 +191,11 @@ function events() {
       if (h && e.at) { const [x, y, b] = view.screen(e.at.x, e.at.y + 3, e.at.z); if (!b && Math.abs(x) < 1 && Math.abs(y) < 1) { const p = el('pt'); p.textContent = (e.v > 0 ? '+' : '') + e.v; p.style.cssText = `left:${(x + 1) * 50}%;top:${(1 - y) * 50}%;--t:${COL[e.team]}`; $('hud').append(p); setTimeout(() => p.remove(), 1500); } }
       if (h && e.team === h.team && !G.over && e.why !== 'Lieferung') { toast(`${e.v > 0 ? '+' : ''}${e.v} ${e.why}`, COL[e.team]); if (e.v > 0) tune([7, 12], 0.07); }
     }
-    if (e.type === 'done') { const g = e.g, v = view.goals[g.id]; v.bounce = 1; const c = g.type === 'amph' ? MIXC['' + g.pair[0] + g.pair[1]] : g.owner >= 0 ? g.owner : 0; for (let i = 0; i < 4; i++) view.splash([g.x, g.y + 1 + i * 0.7, g.z], new THREE.Vector3(0, 1, 0), g.type === 'light' ? i % 3 : c, 14, 1.7); if (h && !g.perm) toast(`${g.name}: ${g.owner >= 0 && g.type === 'boat' ? 'geht an Team ' + TEAMS[g.owner].name : 'gefüllt!'}`, typeof c === 'number' ? COL[c] : c); }
+    if (e.type === 'done') { const g = e.g, v = view.goals[g.id]; v.bounce = 1; const c = g.type === 'amph' ? MIXC['' + g.pair[0] + g.pair[1]] : g.owner >= 0 ? g.owner : 0; for (let i = 0; i < 4; i++) view.splash([g.x, g.y + 1 + i * 0.7, g.z], new THREE.Vector3(0, 1, 0), g.type === 'light' ? i % 4 : c, 14, 1.7); if (h && !g.perm) toast(`${g.name}: ${g.owner >= 0 && g.type === 'boat' ? 'geht an Team ' + TEAMS[g.owner].name : 'gefüllt!'}`, typeof c === 'number' ? COL[c] : c); }
     if (!h) continue;
     if (e.type === 'phase') { const k = e.phase.kind; tune(k === 'coop' ? [0, 4, 7, 11] : k === 'comp' ? [0, 1, 0, 6] : k === 'rain' ? [7, 3, 0] : k === 'heat' ? [12, 11, 7, 11] : [0, 7], 0.08, k === 'comp' ? 'square' : 'triangle'); if (e.phase.id === 'storm' || e.phase.id === 'flip') view.shake = 1; $('event').animate([{ scale: 1.12 }, { scale: 1 }], 350); }
-    if (e.type === 'soon') toast(e.phase.kind === 'heat' ? 'Gleich Mittagshitze! Schließt Lücken und bleibt auf eurer Spur.' : e.phase.kind === 'rain' ? 'Gleich regnet es. Achte auf deinen Rückweg!' : `Gleich: ${e.phase.title}`, '#24304f', 6000);
+    if (e.type === 'soon') tune([12, 7, 12, 7], 0.09, 'square');
+    if (e.type === 'soon' && !G.alarm) toast(`Gleich: ${e.phase.title}`, '#24304f', 6000);
     if (e.type === 'result') toast(e.text, e.ok ? '#1c9a55' : '#24304f', 7000);
     if (e.type === 'distress' && e.s.team === h.team) { if (e.s === h) { snd(700, 0.25, 0.12, 'square', 1100); snd(700, 0.25, 0.12, 'square', 1100, 0.3); } else if (!(G.t - e.s.told < 15)) { e.s.told = G.t; toast(`${e.s.name} sitzt fest und ruft um Hilfe!`, COL[h.team]); snd(600, 0.2, 0.07, 'square', 900); } }
     if (e.type === 'rescued' && e.m === h) toast(`${e.s.name} hat dich gerettet!`, COL[h.team]); if (e.type === 'full' && e.s === h) snd(500, 0.15, 0.08, 'sine', 900); if ((e.type === 'empty' || e.type === 'wall') && e.s === h) snd(150, 0.12, 0.1, 'square', 100);
