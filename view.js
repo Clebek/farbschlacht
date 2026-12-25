@@ -2,8 +2,9 @@
 (function () {
 'use strict';
 const T = THREE, { DIRS, TANG, ROLES } = Sim;
-const COL = ['#ff3b5c', '#ffc414', '#1c8dff'];           // Teamfarben
-const MIXC = { '01': '#ff8a1f', '12': '#35c46a', '02': '#9a4dff' };
+const COL = ['#ff3b5c', '#ffc414', '#17b04b', '#1c8dff'];           // Teamfarben
+const MIXC = { '01': '#ff8a1f', '12': '#a8d91c', '23': '#14c4c4', '30': '#9a4dff' };
+const MIXD = COL.map(c => '#' + new T.Color(c).multiplyScalar(0.55).getHexString()); // nächste Schicht auf einem schon fertigen Ziel
 const INK = 0x24304f;
 const V = (x, y, z) => new T.Vector3(x, y, z), C = c => new T.Color(c);
 const dirV = DIRS.map(d => V(...d));
@@ -49,7 +50,7 @@ class View {
     const m = this.seaMat = new T.ShaderMaterial({ fog: false, uniforms: { t: { value: 0 }, d: { value: 0 }, m: { value: Sim.MID } },
       vertexShader: 'varying vec3 w;void main(){w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader: `varying vec3 w;uniform float t,d,m;
-        void main(){vec2 q=w.xz-m;float r=length(q),a=atan(q.y,q.x);float shore=${(24 * Sim.K).toFixed(2)}+.7*sin(a*6.);
+        void main(){vec2 q=w.xz-m;float r=length(q),a=atan(q.y,q.x);float shore=${(24 * Sim.K).toFixed(2)}+.7*sin(a*8.);
         vec3 c=mix(vec3(.24,.83,.83),vec3(.03,.42,.72),smoothstep(shore-1.,shore+16.,r));
         float wv=sin(w.x*.9+sin(w.z*.6+t)*1.6+t*.8)*sin(w.z*1.1+sin(w.x*.5-t*.7)*1.5);
         c=mix(c,vec3(.75,.97,.98),smoothstep(.9,.97,wv)*.7*(1.-smoothstep(50.,110.,r)));
@@ -85,7 +86,7 @@ class View {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAo=aAo;vP=aP;vId=aId;vDc=aDc;vAx=aAx;vW=position;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying float vAo;varying vec2 vP;varying vec3 vW;flat varying float vId,vDc,vAx;
-        uniform sampler2D uT;uniform float uW,uHole,uTime,uWet,uHeat;uniform vec3 uC[3],uPl,uUp;
+        uniform sampler2D uT;uniform float uW,uHole,uTime,uWet,uHeat;uniform vec3 uC[4],uPl,uUp;
         float h3(vec3 q){q=fract(q*.1031);q+=dot(q,q.zyx+31.32);return fract((q.x+q.y)*q.z);}
         float n3(vec3 q){vec3 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);vec2 e=vec2(0,1);return mix(mix(mix(h3(i),h3(i+e.yxx),f.x),mix(h3(i+e.xyx),h3(i+e.yyx),f.x),f.y),mix(mix(h3(i+e.xxy),h3(i+e.yxy),f.x),mix(h3(i+e.xyy),h3(i+e.yyy),f.x),f.y),f.z);}
         float hh(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*4375.5);}
@@ -114,18 +115,21 @@ class View {
         col=mix(col,vec3(.60,.68,.82),ink*.75);
         // Farbe: vier Messpunkte mischen; so entsteht eine weiche Kante genau entlang der Spur
         vec2 tp=clamp(vP,0.,.9999)*8.,ti=floor(tp),tf=tp-ti;float fy=floor((vId+.5)/uW);ivec2 org=ivec2(int(vId-fy*uW+.5)*9,int(fy)*9)+ivec2(ti);
-        vec3 cv=vec3(0.),lv=vec3(0.);
+        vec4 cv=vec4(0.),lv=vec4(0.);
         for(int j=0;j<2;j++)for(int i=0;i<2;i++){vec4 s=texelFetch(uT,org+ivec2(i,j),0);int t=int(s.r*255.+.5)-1;if(t<0)continue;float w=(i==0?1.-tf.x:tf.x)*(j==0?1.-tf.y:tf.y)*s.g;cv[t]+=w;lv[t]+=w*s.b*255.;}
-        int bt=cv.y>cv.x?1:0;if(cv.z>cv[bt])bt=2;float ca=cv[bt];
+        int bt=0;for(int i=1;i<4;i++)if(cv[i]>cv[bt])bt=i;float ca=cv[bt];
         if(ca>.2){
           float lev=lv[bt]/ca,sd=ca-.5+(n3(vW*5.)-.5)*.34+(n3(vW*13.)-.5)*.12;float aa=max(fwidth(sd),.02);
-          float a=smoothstep(-aa,aa,sd);vec3 pc=uC[bt],dark=pc*pc*.55+pc*.38;float st=n3(vW*vec3(2.6)+4.);
-          vec3 thin=mix(mix(vec3(1.),pc,.72),pc,smoothstep(.35,.6,st)),fat=pc;
-          float spots=smoothstep(.62,.66,n3(vW*3.6+20.));fat=mix(mix(pc,dark,.34),mix(pc,vec3(1.),.22),spots);
-          vec3 mid=pc;vec3 k=lev<2.?mix(thin,mid,smoothstep(1.3,1.7,lev)):mix(mid,fat,smoothstep(2.3,2.7,lev));
-          float rim=1.-smoothstep(.08,.34,sd);k=mix(k,mix(pc,dark,.75),rim*.7);
-          // Glanz, als wäre die Farbe dick und nass
-          float gl=smoothstep(.60,.66,n3(vW*vec3(2.1,3.,2.1)+11.))*smoothstep(.25,.42,sd)*(lev>1.5?.6:.35);k=mix(k,vec3(1.),gl*(1.-uHeat));
+          float a=smoothstep(-aa,aa,sd);vec3 pc=uC[bt],dark=pc*pc*.55+pc*.38;
+          float L2=smoothstep(1.3,1.7,lev),L3=smoothstep(2.3,2.7,lev);
+          // dünn: wässrige Lasur, der Stein scheint durch
+          vec3 thin=mix(col,pc,.34+.2*smoothstep(.35,.65,n3(vW*vec3(2.6)+4.)));thin=mix(thin,pc,(1.-smoothstep(.03,.2,sd))*.55);
+          // mittel: satte, glatte Farbe. dick: wulstiger Schleim mit dunklem Rand, Buckeln und Glanz
+          float lump=n3(vW*4.2+20.);vec3 fat=mix(pc*.9,dark,.25+.45*smoothstep(.55,.3,lump));
+          vec3 k=mix(thin,mix(pc,fat,L3),L2);
+          float rim=1.-smoothstep(.06,mix(.16,.3,L3),sd);k=mix(k,mix(pc*.8,dark*.6,L3),rim*L2*mix(.6,.95,L3));
+          float em=clamp((lump-n3((vW+vec3(.08,.12,.05))*4.2+20.))*2.6,-1.,1.)*L3*.55;k=em>0.?mix(k,vec3(1.),em*(1.-.6*uHeat)):k*(1.+em);
+          float gl=smoothstep(.66,.7,n3(vW*vec3(3.4,4.6,3.4)+11.))*smoothstep(.25,.42,sd)*mix(.2,.6,L3)*L2;k=mix(k,vec3(1.),gl*(1.-uHeat));
           if(uHeat>.01){vec2 g=wq*2.6,ip=floor(g);float d1=9.,d2=9.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=ip+vec2(i,j);vec2 r=c+.5+.42*(vec2(hh(c),hh(c+3.1))*2.-1.)-g;float d=dot(r,r);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}
             float cr=1.-smoothstep(.03,.09,sqrt(d2)-sqrt(d1));k=mix(k,mix(k*.88+.08,dark*.7,cr),uHeat);}
           k=mix(k,k*.7,max(ink*.6,cut*.25));col=mix(col,k,a);}
@@ -147,23 +151,25 @@ class View {
   add(p, geo, mat, x = 0, y = 0, z = 0, o = 0.035) { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = false; if (o) m.add(new T.Mesh(geo, this.ink(o))); p.add(m); return m; }
   // Material, das sich von unten nach oben mit bis zu drei Farben füllt
   fillMat(y0, y1) {
-    const m = this.toon(0xffffff), u = { uB: { value: [C('#fff'), C('#fff'), C('#fff'), C('#f4f8ff')] }, uS: { value: V(0, 0, 0) }, uR: { value: new T.Vector2(y0, y1) }, uTime: this.U.uTime };
+    const m = this.toon(0xffffff), u = { uB: { value: [C('#fff'), C('#fff'), C('#fff'), C('#fff'), C('#f4f8ff')] }, uS: { value: new T.Vector4() }, uR: { value: new T.Vector2(y0, y1) }, uTime: this.U.uTime };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF=(modelMatrix*vec4(position,1.)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vF;uniform vec3 uB[4],uS;uniform vec2 uR;uniform float uTime;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vF;uniform vec3 uB[5];uniform vec4 uS;uniform vec2 uR;uniform float uTime;')
         .replace('#include <color_fragment>', `float fy=(vF.y-uR.x)/(uR.y-uR.x)+.022*sin(vF.x*5.+uTime*3.)*sin(vF.z*5.-uTime*2.);
-          vec3 fc=fy<uS.x?uB[0]:fy<uS.y?uB[1]:fy<uS.z?uB[2]:uB[3];float ln=min(min(abs(fy-uS.x),abs(fy-uS.y)),abs(fy-uS.z));if(uS.z>.02&&ln<.012)fc=mix(fc,vec3(1.),.6);diffuseColor.rgb*=fc;`);
+          vec3 fc=fy<uS.x?uB[0]:fy<uS.y?uB[1]:fy<uS.z?uB[2]:fy<uS.w?uB[3]:uB[4];float ln=min(min(abs(fy-uS.x),abs(fy-uS.y)),min(abs(fy-uS.z),abs(fy-uS.w)));if(uS.w>.02&&ln<.012)fc=mix(fc,vec3(1.),.6);diffuseColor.rgb*=fc;`);
     };
     m.fill = u; return m;
   }
   makeGoal(s, g) {
-    const o = new T.Group(); o.position.set(g.x, g.y, g.z); s.add(o); const v = { g, o, bounce: 0, shown: [0, 0, 0], h: 3 }, gray = this.toon('#c9d4e8'), white = this.toon('#ffffff');
+    const o = new T.Group(); o.position.set(g.x, g.y, g.z); s.add(o); const v = { g, o, bounce: 0, shown: Sim.ALL.map(() => 0), h: 3 }, gray = this.toon('#c9d4e8'), white = this.toon('#ffffff');
     const L = (pts, n = 28) => new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), n);
     if (g.type === 'dome') {
       const m = v.mat = this.fillMat(g.y, g.y + 2.5); v.h = 3.4;
       this.add(o, new T.CylinderGeometry(1.42, 1.48, 0.7, 28), m, 0, 0.35); this.add(o, new T.SphereGeometry(1.4, 28, 14, 0, 6.2832, 0, 1.5708), m, 0, 0.7);
       this.add(o, new T.CylinderGeometry(0.13, 0.2, 0.45, 10), gray, 0, 2.25); this.add(o, new T.BoxGeometry(0.1, 0.7, 0.1), gray, 0, 2.75); this.add(o, new T.BoxGeometry(0.42, 0.1, 0.1), gray, 0, 2.85);
+      this.add(o, new T.TorusGeometry(1.47, 0.13, 10, 36), this.toon(COL[g.team]), 0, 0.72).rotation.x = Math.PI / 2; // Ring und Fahne zeigen, wem die Kuppel gehört
+      const pole = this.add(o, new T.CylinderGeometry(0.05, 0.05, 2.6, 8), gray, 1.3, 1.9, 1.3, 0.02), f = new T.Mesh(new T.PlaneGeometry(1.3, 0.8, 10, 1).translate(0.68, 0, 0), this.toon(COL[g.team], { side: T.DoubleSide })); f.position.y = 0.9; pole.add(f); (this.flags = this.flags || []).push(f);
     } else if (g.type === 'mill') {
       const m = v.mat = this.fillMat(g.y, g.y + 3.7); v.h = 4.6;
       this.add(o, new T.CylinderGeometry(1.12, 1.42, 2.7, 26), m, 0, 1.35); this.add(o, new T.ConeGeometry(1.35, 1.1, 26), m, 0, 3.2);
@@ -264,11 +270,12 @@ class View {
     const g = this.game, W = g.W, t = this.time += dt, U = this.U; U.uTime.value = t; this.seaMat.uniforms.t.value = t;
     if (g.over) g.animate(dt);
     if (g.dirty.size) { for (const f of g.dirty) this.put(f); g.dirty.clear(); this.ptex.needsUpdate = true; }
-    const wet = !g.over && g.phase.kind === 'rain' ? 1 : !g.over && g.phase.id === 'light' ? 0.45 : 0; this.rainAmt += (wet - this.rainAmt) * (1 - Math.exp(-1.6 * dt)); const ra = this.rainAmt;
-    this.skyMat.uniforms.d.value = this.seaMat.uniforms.d.value = ra; this.sun.intensity = 2.1 - 1.3 * ra; this.hemi.intensity = 1.75 - 0.25 * ra; U.uWet.value = Math.max(0, ra - 0.45); this.scene.fog.color.set('#bfe9f7').lerp(C('#75879b'), ra);
-    this.hot = (this.hot || 0) + ((!g.over && g.heat ? 1 : 0) - (this.hot || 0)) * (1 - Math.exp(-1.8 * dt)); U.uHeat.value = this.skyMat.uniforms.o.value = this.hot; this.sun.color.set('#fff1d8').lerp(C('#ffe0a6'), this.hot); this.hemi.color.set('#ffffff').lerp(C('#fff0d6'), this.hot); this.sun.intensity += 0.5 * this.hot;
+    const wet = !g.over && g.phase.kind === 'rain' ? 1 : !g.over && g.phase.id === 'light' ? 0.45 : 0; const al = g.alarm, pre = al ? Math.min(1, Math.max(0, 1 - g.left / Sim.WARN) * 1.6) : 0, ease = 1 - Math.exp(-1.5 * dt); this.pRain = (this.pRain || 0) + ((al && al.kind === 'rain' ? pre : 0) - (this.pRain || 0)) * ease; this.pHeat = (this.pHeat || 0) + ((al && al.kind === 'heat' ? pre : 0) - (this.pHeat || 0)) * ease; // Wolken ziehen auf oder das Licht wird glühend
+    this.rainAmt += (wet - this.rainAmt) * (1 - Math.exp(-1.6 * dt)); const ra = Math.max(this.rainAmt, this.pRain * 0.75);
+    this.skyMat.uniforms.d.value = this.seaMat.uniforms.d.value = ra; this.sun.intensity = 2.1 - 1.3 * ra; this.hemi.intensity = 1.75 - 0.25 * ra; U.uWet.value = Math.max(0, this.rainAmt - 0.45); this.scene.fog.color.set('#bfe9f7').lerp(C('#75879b'), ra);
+    this.hot = (this.hot || 0) + ((!g.over && g.heat ? 1 : 0) - (this.hot || 0)) * (1 - Math.exp(-1.8 * dt)); U.uHeat.value = this.hot; const ho = Math.max(this.hot, this.pHeat * (0.75 + 0.12 * Math.sin(t * 7))); this.skyMat.uniforms.o.value = ho; this.sun.color.set('#fff1d8').lerp(C('#ffe0a6'), ho); this.hemi.color.set('#ffffff').lerp(C('#fff0d6'), ho); this.sun.intensity += 0.5 * ho;
     for (const v of this.snails) this.snailPose(v, dt, t);
-    if (this.mode === 'play') { this.follow(dt, this.snap); this.snap = false; } else if (this.mode === 'map') this.orbitCam(dt, 26 * Sim.K, 40 * Sim.K, 0.05); else if (this.mode === 'end') { this.over = Math.min(1, this.over + dt / 5); const e = 1 - (1 - this.over) ** 3; this.orbitCam(dt, 14 + 24 * Sim.K * e, 10 + 24 * Sim.K * e, 0.13); } else this.orbitCam(dt, 30 * Sim.K, 15 * Sim.K, 0.06);
+    if (this.mode === 'play') { this.follow(dt, this.snap); this.snap = false; } else if (this.mode === 'map') this.orbitCam(dt, 26 * Sim.K, 40 * Sim.K, 0.05); else if (this.mode === 'end') { this.over = Math.min(1, this.over + dt / 5); const e = 1 - (1 - this.over) ** 3; this.orbitCam(dt, 14 + 24 * Sim.K * e, 10 + 24 * Sim.K * e, 0.13); } else this.orbitCam(dt, 30 * Sim.K, 20 * Sim.K, 0.06);
     U.uHole.value = this.mode === 'play' ? 1 : 0; if (g.human) { U.uPl.value.set(...g.human.p).addScaledVector(this.up, 0.5); U.uUp.value.copy(this.up); }
     for (const v of this.goals) this.goalPose(v, dt, t);
     // Objekte und andere Schnecken ausblenden, die direkt vor der Kamera stehen
@@ -293,13 +300,13 @@ class View {
     if (s.giving && Math.random() < dt * 26) this.splash([s.p[0] + n.x * 0.5 + s.h[0] * 0.5, s.p[1] + n.y * 0.6 + 0.3, s.p[2] + n.z * 0.5 + s.h[2] * 0.5], n, s.team, 1, 0.9);
   }
   goalPose(v, dt, t) {
-    const g = v.g, G = this.game, u = v.mat.fill, ph = G.phase ? G.phase.id : 'over', need = G.need(g), a = v.shown; for (let i = 0; i < 3; i++) a[i] += (g.amt[i] - a[i]) * (1 - Math.exp(-7 * dt));
-    const B = u.uB.value, S = u.uS.value, own = g.owner; B[3].set(own >= 0 ? COL[own] : '#f2f6ff');
-    const stack = (sc, x) => { let y = 0; for (let i = 0; i < 3; i++) { y += a[i] * sc; B[i].set(COL[i]); S.setComponent(i, a[i] * sc < 0.004 && !y ? -1 : y); } };
-    if (g.type === 'amph' && (ph === 'mix' || (ph === 'build'))) { const [p, q] = g.pair, sm = Math.min(a[p], a[q]) / need, l = a[p] > a[q] ? p : q; B[0].set(MIXC['' + p + q]); B[1].set(COL[l]); S.set(sm, sm + Math.abs(a[p] - a[q]) / need / 2, 0); S.z = S.y; if (S.z < 0.01) S.set(-1, -1, -1); }
-    else if (g.type === 'amph' || (g.type === 'light' && ph === 'final')) { const sum = a[0] + a[1] + a[2]; stack(1 / Math.max(sum, g.type === 'light' ? 260 : 130)); if (g.done && own >= 0) S.set(-1, -1, -1); }
-    else if (g.type === 'light') { stack(1 / 3 / need); if (G.over && own >= 0) S.set(-1, -1, -1); }
-    else { const l = [0, 1, 2].sort((x, y) => a[y] - a[x])[0]; B[0].set(COL[l]); S.set(a[l] / need || -1, 0, 0); S.y = S.z = S.x; if (S.x < 0.01) S.set(-1, -1, -1); }
+    const g = v.g, G = this.game, u = v.mat.fill, ph = G.phase ? G.phase.id : 'over', need = G.need(g), a = v.shown; for (let i = 0; i < 4; i++) a[i] += (g.amt[i] - a[i]) * (1 - Math.exp(-7 * dt));
+    const B = u.uB.value, S = u.uS.value, own = g.owner, none = () => S.set(-1, -1, -1, -1); B[4].set(own >= 0 ? COL[own] : '#f2f6ff');
+    const stack = sc => { let y = 0; for (let i = 0; i < 4; i++) { y += a[i] * sc; B[i].set(COL[i]); S.setComponent(i, y < 0.004 ? -1 : y); } }, sum = a.reduce((p, c) => p + c, 0);
+    if (g.type === 'amph' && (ph === 'mix' || ph === 'build')) { const [p, q] = g.pair, sm = Math.min(a[p], a[q]) / need, l = a[p] > a[q] ? p : q, y = sm + Math.abs(a[p] - a[q]) / need / 2; B[0].set(MIXC['' + p + q]); B[1].set(COL[l]); S.set(sm, y, y, y); if (y < 0.01) none(); }
+    else if (g.type === 'amph' || (g.type === 'light' && ph === 'final')) { stack(1 / Math.max(sum, g.type === 'light' ? 260 : 130)); if (g.done && own >= 0) none(); }
+    else if (g.type === 'light') { stack(1 / 4 / need); if (G.over && own >= 0) none(); }
+    else { const l = Sim.ALL.reduce((x, y) => a[y] > a[x] ? y : x, 0), y = a[l] / need; B[0].set(own === l ? MIXD[l] : COL[l]); S.set(y, y, y, y); if (y < 0.01) none(); }
     if (v.sails) v.sails.forEach((m, i) => m.color.set(own >= 0 ? (i % 2 ? '#ffffff' : COL[own]) : '#ffffff'));
     if (v.spin) v.spin.rotation.z -= dt * (own >= 0 ? 1.1 : 0.25); if (v.boat) { v.boat.position.y = 0.45 + Math.sin(t * 1.3 + g.id) * 0.07; v.boat.rotation.z = Math.sin(t * 0.9 + g.id) * 0.05; }
     if (v.beam) { const on = v.beam.visible = !!((g.done && ph !== 'over') || (G.over && own >= 0) || (G.lightOk && ph !== 'final')); v.lamp.material.color.set(on ? '#ffe45c' : '#dfe9f5'); v.beam.rotation.y = t * 0.8; }

@@ -10,12 +10,12 @@
 //   link.set(data)     eigenen Stand an alle schicken; einzelne Sendungen dürfen verloren gehen
 (function (root) {
 'use strict';
-const { Game, ROLES, PHASES, S, SS } = root.Sim, RK = Object.keys(ROLES);
+const { Game, ROLES, PHASES, NT, ALL, S, SS } = root.Sim, RK = Object.keys(ROLES);
 const MODES = ['idle', 'go', 'home', 'rescue', 'stuck', 'port', 'cut', 'wait'];
 const SEND = 0.05, CHUNK = 1500, STEP = 0.22, BLOCK = 32, HASHES = 12, LOST = 2.5;
 
 // ---------- Farbfelder verdichten: Bereichscoder, der jeden Messpunkt aus seinen Nachbarn vorhersagt ----------
-const NCTX = 8 + 4 + 16 + 16 + 256, cells = new Uint8Array(SS);
+const NCTX = 8 + 4 + 40 + 16 + 256 + 1, MORE = NCTX - 1, cells = new Uint16Array(SS);
 class Enc {
   constructor() { this.b = []; this.low = 0; this.rng = 0xffffffff; this.cache = 0; this.n = 1; this.p = new Uint16Array(NCTX).fill(1024); }
   shift() { if (this.low < 0xff000000 || this.low > 0xffffffff) { const c = this.low > 0xffffffff ? 1 : 0; let x = this.cache; do { this.b.push(x + c & 255); x = 255; } while (--this.n); this.cache = this.low >>> 24 & 255; } this.n++; this.low = (this.low & 0x00ffffff) * 256; }
@@ -29,7 +29,7 @@ class Dec {
   bit(c) { const q = (this.rng >>> 11) * this.p[c]; let v; if (this.code < q) { this.rng = q; this.p[c] += 2048 - this.p[c] >> 4; v = 0; } else { this.code -= q; this.rng = this.rng - q >>> 0; this.p[c] -= this.p[c] >> 4; v = 1; } while (this.rng < 0x1000000) { this.rng = this.rng * 256 >>> 0; this.next(); } return v; }
   raw(n) { let v = 0; while (n--) { this.rng >>>= 1; let b = 0; if (this.code >= this.rng) { this.code -= this.rng; b = 1; } v = v * 2 + b; while (this.rng < 0x1000000) { this.rng = this.rng * 256 >>> 0; this.next(); } } return v; }
 }
-// Messpunkt in einem Byte: Team (2 Bit), Stärke (2 Bit), Deckung (4 Bit)
+// Messpunkt als Zahl: Team (3 Bit), Stärke (2 Bit), Deckung (4 Bit)
 const quant = (g, q) => { const a = g.amt[q] >> 4; return a ? (g.own[q] + 1) << 6 | (g.lev[q] & 3) << 4 | a : 0; };
 function tile(c, D, x) { // x: Werte zum Schreiben oder null zum Lesen
   for (let i = 0; i < SS; i++) {
@@ -38,17 +38,17 @@ function tile(c, D, x) { // x: Werte zum Schreiben oder null zum Lesen
     if (b(k, v === L ? 1 : 0)) { cells[i] = L; continue; }
     if (L !== U && b(8 + (Q === L ? 1 : 0), v === U ? 1 : 0)) { cells[i] = U; continue; }
     const tree = (base, n, val) => { let m = 1; for (let j = n - 1; j >= 0; j--) m = m * 2 + b(base + m, val >> j & 1); return m - (1 << n); };
-    const o = tree(12 + (L >> 6) * 4, 2, v >> 6); if (!o) { cells[i] = 0; continue; }
-    const l = tree(28 + (L >> 4 & 3) * 4, 2, v >> 4 & 3), a = tree(44 + (L & 15) * 16, 4, v & 15); cells[i] = o << 6 | l << 4 | a;
+    const o = tree(12 + (L >> 6) * 8, 3, v >> 6); if (!o) { cells[i] = 0; continue; }
+    const l = tree(52 + (L >> 4 & 3) * 4, 2, v >> 4 & 3), a = tree(68 + (L & 15) * 16, 4, v & 15); cells[i] = o << 6 | l << 4 | a;
   }
 }
 const b64 = u => { let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }, unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 function packTiles(g, src, max) { // nimmt Felder aus den Mengen in src, bis max Bytes erreicht sind
-  const e = new Enc(), out = [], x = new Uint8Array(SS);
-  for (const set of src) for (const f of set) { if (e.b.length >= max) break; set.delete(f); if (out.includes(f)) continue; out.push(f); e.bit(43, 1); e.raw(f, 14); for (let i = 0; i < SS; i++) x[i] = quant(g, f * SS + i); tile(e, false, x); }
-  e.bit(43, 0); return [b64(e.end()), out];
+  const e = new Enc(), out = [], x = new Uint16Array(SS);
+  for (const set of src) for (const f of set) { if (e.b.length >= max) break; set.delete(f); if (out.includes(f)) continue; out.push(f); e.bit(MORE, 1); e.raw(f, 15); for (let i = 0; i < SS; i++) x[i] = quant(g, f * SS + i); tile(e, false, x); }
+  e.bit(MORE, 0); return [b64(e.end()), out];
 }
-function readTiles(g, d, use) { const c = new Dec(unb64(d)); for (let n = 0; n < 600 && c.bit(43); n++) { const f = c.raw(14); tile(c, true, null); if (f < g.W.nF) use(f, cells); } }
+function readTiles(g, d, use) { const c = new Dec(unb64(d)); for (let n = 0; n < 600 && c.bit(MORE); n++) { const f = c.raw(15); tile(c, true, null); if (f < g.W.nF) use(f, cells); } }
 function applyTile(g, f, c) { for (let i = 0, q = f * SS; i < SS; i++, q++) { const v = c[i]; if (v !== quant(g, q)) g.put(q, f, v ? (v >> 6) - 1 : -1, v ? (v & 15) * 17 : 0, v >> 4 & 3); } }
 function hashBlock(g, b) { let h = 2166136261; const e = Math.min(g.W.nF, (b + 1) * BLOCK) * SS; for (let q = b * BLOCK * SS; q < e; q++) h = Math.imul(h ^ quant(g, q), 16777619); return (h ^ h >>> 16) & 0xffff; }
 
@@ -67,7 +67,7 @@ class Match {
   // ---------- Lobby ----------
   players() { // alle im Raum, man selbst zuerst
     const out = [{ id: this.id, me: true, name: cleanName(this.me.name) || 'Du', team: this.me.team, role: this.me.role, away: !this.visible, playing: !!this.game, rtt: 0 }];
-    for (const [id, p] of this.link.peers()) { const d = p.data; if (!d) continue; const w = Array.isArray(d.w) ? d.w : []; out.push({ id, me: false, name: cleanName(d.n) || 'Gast', team: [0, 1, 2].includes(w[0]) ? w[0] : 0, role: ROLES[w[1]] ? w[1] : 'all', away: !d.v || this.now() - p.at > 3000, playing: !!d.j }); }
+    for (const [id, p] of this.link.peers()) { const d = p.data; if (!d) continue; const w = Array.isArray(d.w) ? d.w : []; out.push({ id, me: false, name: cleanName(d.n) || 'Gast', team: ALL.includes(w[0]) ? w[0] : 0, role: ROLES[w[1]] ? w[1] : 'all', away: !d.v || this.now() - p.at > 3000, playing: !!d.j }); }
     return out;
   }
   running() { // laufende Partie im Raum, in die man einsteigen kann
@@ -112,8 +112,8 @@ class Match {
       s.credit--; const [sq, f, u, v, fl] = s.q.shift(), T = root.Sim.TANG[G.W.dir[f]], a = root.Sim.DIRS[T[0]], b = root.Sim.DIRS[T[2]], p = [0, 1, 2].map(i => G.W.c[f * 3 + i] + a[i] * u + b[i] * v);
       const o = G.W.base[f] === s.team ? s.team : G.at(f, p), far = Math.hypot(p[0] - s.p[0], p[1] - s.p[1], p[2] - s.p[2]) > 1.2; s.port = 0;
       if (G.W.base[f] === s.team) s.debt = 0; else if (o < 0 && s.tank < 0.25 && !((s.debt || 0) >= 2)) { s.tank += 0.5; s.debt = (s.debt || 0) + 0.5; } // kleiner Vorschuss, falls der andere Rechner minimal anders gezählt hat
-      if (far || !G.open(s, f) || (G.heat && o !== s.team) || (o >= 0 && o !== s.team && s.tank <= 0.05) || (o < 0 && s.tank <= 0.001 && G.area[f * 3 + s.team] < 0.15)) { s.ack = sq; for (const [, x] of [[0, f], ...s.q]) for (let n = G.near4(x, 1, G.W.c[x * 3], G.W.c[x * 3 + 1], G.W.c[x * 3 + 2]); n--;) G.net.add(G.bf[n]); this.warp(s); this.stats.warp++; break; }
-      s.face = f; s.p = p; s.thick = !!(fl & 1); s.cutting = !!(fl & 2) && s.tank > 0.05; G.brush(s); s.ack = sq; s.idle = 0;
+      if (far || !G.open(s, f) || (G.heat && o !== s.team) || (o >= 0 && o !== s.team && s.tank <= 0.05) || (o < 0 && s.tank <= 0.001 && !G.hugs(f, p, s.team, 0.3))) { s.ack = sq; for (const [, x] of [[0, f], ...s.q]) for (let n = G.near4(x, 1, G.W.c[x * 3], G.W.c[x * 3 + 1], G.W.c[x * 3 + 2]); n--;) G.net.add(G.bf[n]); this.warp(s); this.stats.warp++; break; }
+      s.face = f; s.p = p; s.thick = !!(fl & 1); s.cutting = !!(fl & 2) && s.tank > 0.05; s.skip = !!(fl & 4); G.brush(s); s.ack = sq; s.idle = 0;
     }
     if (!s.q.length) s.credit = Math.min(s.credit, 1); s.moving = s.idle < 0.12;
   }
@@ -124,8 +124,8 @@ class Match {
       const here = p.data.v && this.now() - p.at < 1500; if (here && !s.human) { this.remote(s); this.warp(s); } else if (!here && s.human) { s.drive = null; G.toAI(s); }
     }
     const seat = (id, w) => {
-      if (G.snails.some(s => s.peer === id)) return; const t = [0, 1, 2].includes(w[0]) ? w[0] : 0, role = ROLES[w[1]] ? w[1] : 'all', n = k => G.snails.filter(s => s.team === k && s.peer).length;
-      const free = G.snails.filter(s => !s.peer); if (!free.length) return; const order = [t, ...[0, 1, 2].filter(k => k !== t).sort((a, b) => n(a) - n(b))], tm = order.find(k => free.some(s => s.team === k)), c = free.filter(s => s.team === tm), s = c.find(x => x.role === role) || c[0];
+      if (G.snails.some(s => s.peer === id)) return; const t = ALL.includes(w[0]) ? w[0] : 0, role = ROLES[w[1]] ? w[1] : 'all', n = k => G.snails.filter(s => s.team === k && s.peer).length;
+      const free = G.snails.filter(s => !s.peer); if (!free.length) return; const order = [t, ...ALL.filter(k => k !== t).sort((a, b) => n(a) - n(b))], tm = order.find(k => free.some(s => s.team === k)), c = free.filter(s => s.team === tm), s = c.find(x => x.role === role) || c[0];
       s.peer = id; s.distress = false; s.port = 0; if (s.role !== role) { G.setRole(s, role); } if (id === this.id) { G.toAI(s); this.claim(s); } else { this.remote(s); this.on.seat(s); } this.warp(s);
     };
     if (this.me && !this.watch) seat(this.id, [this.me.team, this.me.role]);
@@ -192,28 +192,28 @@ class Match {
     if (RK[a[9]] && s.role !== RK[a[9]]) { G.setRole(s, RK[a[9]]); this.on.seat(s); }
     if (!(a[7] & 4)) return; // Computer steuert noch
     if (a[12] !== this.warpW) { const jump = this.warpW >= 0; this.warpW = a[12]; s.w = a[12]; this.mine = []; this.sq = a[13]; this.seg = { d: 0, c: 0, cut: 0 }; const p = this.point(a); s.face = p.face; s.p = p.p; s.h = p.h; if (jump) this.stats.warp++; }
-    s.track = (d, c) => { const g = this.seg; g.d += d; g.c += c; if (s.cutting) g.cut = 1; if (g.d >= STEP) this.mark(s); };
+    s.track = (d, c) => { const g = this.seg; g.d += d; g.c += c; if (s.cutting) g.cut = 1; if (!s.skip) g.paint = 1; if (g.d >= STEP) this.mark(s); };
     const pend = this.mine.filter(m => m.sq > a[13]); const ackd = this.mine.filter(m => m.sq <= a[13]).pop(); if (ackd) this.rtt = (this.rtt || 60) * 0.9 + (this.now() - ackd.at) * 0.1; s.ack = a[13];
     s.tank = Math.max(0, Math.min(s.cap, a[6] / 10 - pend.reduce((x, m) => x + m.c, 0) - this.seg.c)); s.port = a[8]; s.distress = !!(a[7] & 2); s.giving = a[7] >> 4 & 3; s.lk = !!(a[7] & 64); this.pend = pend.length;
   }
-  mark(s) { const [u, v] = this.game.W.uv(s.face, s.p), g = this.seg; this.mine.push({ sq: ++this.sq, f: s.face, u: Math.round(u * 1000), v: Math.round(v * 1000), fl: (s.thick ? 1 : 0) | (g.cut ? 2 : 0), c: g.c, at: this.now() }); this.seg = { d: 0, c: 0, cut: 0 }; }
+  mark(s) { const [u, v] = this.game.W.uv(s.face, s.p), g = this.seg; this.mine.push({ sq: ++this.sq, f: s.face, u: Math.round(u * 1000), v: Math.round(v * 1000), fl: (s.thick ? 1 : 0) | (g.cut ? 2 : 0) | (g.paint ? 0 : 4), c: g.c, at: this.now() }); this.seg = { d: 0, c: 0, cut: 0 }; }
   point(a) { const G = this.game, f = num(a[0], 0, G.W.nF - 1, 0) | 0, T = root.Sim.TANG[G.W.dir[f]], x = root.Sim.DIRS[T[0]], y = root.Sim.DIRS[T[2]]; return { face: f, p: [0, 1, 2].map(i => G.W.c[f * 3 + i] + x[i] * a[1] / 500 + y[i] * a[2] / 500), h: [a[3] / 50, a[4] / 50, a[5] / 50] }; }
   apply(h) { // ein Paket wird sichtbar
     const G = this.game, S0 = h.S; if (S0.p !== G.pi && PHASES[S0.p]) { G.pi = S0.p; G.warned = false; G.dur = S0.u; G.left = S0.l; if (G.phase.kind === 'rain') G.startRain(G.phase); }
-    G.dur = S0.u; G.lightOk = !!S0.L; G.stats.coop = S0.x; G.stats.rescue = S0.y; G.stats.washed = S0.z; for (let t = 0; t < 3; t++) G.score[t] = +S0.c[t] || 0;
-    S0.a.forEach((a, i) => { const g = G.W.goals[i]; if (!g) return; for (let t = 0; t < 3; t++) g.amt[t] = a[t] / 10; g.owner = a[3]; g.done = !!a[4]; });
+    G.dur = S0.u; G.lightOk = !!S0.L; G.stats.coop = S0.x; G.stats.rescue = S0.y; G.stats.washed = S0.z; for (let t = 0; t < NT; t++) G.score[t] = +S0.c[t] || 0;
+    S0.a.forEach((a, i) => { const g = G.W.goals[i]; if (!g) return; for (let t = 0; t < NT; t++) g.amt[t] = a[t] / 10; g.owner = a[3]; g.done = !!a[4]; });
     if (h.d) { readTiles(G, h.d, (f, c) => applyTile(G, f, c));
       const me = this.snail, a = me && S0.s[G.snails.indexOf(me)]; if (me && a && a[14] === this.id && a[12] === this.warpW) for (const m of this.mine) if (m.sq > a[13]) this.stamp(me, m); }
     const my = this.snail && S0.s[G.snails.indexOf(this.snail)]; if (my && my[14] === this.id) this.mine = this.mine.filter(m => m.sq > my[13]);
     for (const e of h.E) { if (e[0] <= this.lastE) continue; this.lastE = e[0]; const [, , type, a, b, c, d] = e, sn = i => G.snails[i];
       if (type === 'score' && G.score[a] !== undefined) G.emit('score', { team: a, v: +b || 0, why: String(c), at: d ? { x: d[0], y: d[1], z: d[2] } : null }); if (type === 'done' && G.W.goals[a]) G.emit('done', { g: G.W.goals[a] });
       if ((type === 'phase' || type === 'soon') && PHASES[a]) G.emit(type, { phase: PHASES[a] }); if (type === 'result') G.emit('result', { ok: !!a, text: String(b) }); if ((type === 'distress' || type === 'ported') && sn(a)) G.emit(type, { s: sn(a) }); if (type === 'rescued' && sn(a) && sn(b)) G.emit(type, { s: sn(a), m: sn(b) });
-      if (type === 'burst' && G.W.goals[a] && [0, 1, 2].includes(b)) G.burst(G.W.goals[a], b, num(c, 0, 12, 3), num(d, 1, 3, 2)); }
+      if (type === 'burst' && G.W.goals[a] && ALL.includes(b)) G.burst(G.W.goals[a], b, num(c, 0, 12, 3), num(d, 1, 3, 2)); }
     S0.s.forEach((a, i) => { const s = G.snails[i]; if (!s) return; s.peer = typeof a[14] === 'string' ? a[14] : ''; s.w = a[12]; s.mode = MODES[a[10]] || 'idle'; s.mate = G.snails[a[11]] || null; if (s === this.snail) return; if (RK[a[9]] && s.role !== RK[a[9]]) { G.setRole(s, RK[a[9]]); this.on.seat(s); }
       s.ack = a[13]; s.human = !!(a[7] & 4); s.tank = a[6] / 10; s.distress = !!(a[7] & 2); s.thick = !!(a[7] & 8); s.giving = a[7] >> 4 & 3; s.lk = !!(a[7] & 64); s.slow = a[7] & 128 ? 0.2 : 0; s.port = a[8]; s.moving = !!(a[7] & 1); });
     if (S0.o && !G.over) { G.total = S0.T || G.count.map(Math.round); G.over = true; }
   }
-  stamp(s, m) { const G = this.game, p = this.point([m.f, m.u / 2, m.v / 2, 0, 0, 0]); G.brush({ team: s.team, role: s.role, face: p.face, p: p.p, tank: 1e6, cutting: !!(m.fl & 2), thick: !!(m.fl & 1) }); }
+  stamp(s, m) { const G = this.game, p = this.point([m.f, m.u / 2, m.v / 2, 0, 0, 0]); G.brush({ team: s.team, role: s.role, face: p.face, p: p.p, tank: 1e6, cutting: !!(m.fl & 2), thick: !!(m.fl & 1), skip: !!(m.fl & 4) }); }
   play(dt) { // Bildzeitpunkt nachführen, zwischen zwei Paketen überblenden, eigene Schnecke direkt bewegen
     const G = this.game, B = this.buf, me = this.snail; if (!B.length || this.off === null) return;
     const want = this.now() / 1000 - this.off - (0.075 + this.jit), last = B[B.length - 1].t; if (this.rt === null) this.rt = Math.min(want, last); else { this.rt += dt * (1 + Math.max(-0.5, Math.min(1, (want - this.rt - dt) * 2))); if (want - this.rt > 1) this.rt = want; } this.rt = Math.min(this.rt, last);

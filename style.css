@@ -2,7 +2,7 @@
 @font-face{font-family:"Nunito";font-weight:600;font-display:swap;src:url(vendor/nunito-latin-600-normal.woff2) format("woff2")}
 @font-face{font-family:"Nunito";font-weight:800;font-display:swap;src:url(vendor/nunito-latin-800-normal.woff2) format("woff2")}
 @font-face{font-family:"Nunito";font-weight:900;font-display:swap;src:url(vendor/nunito-latin-900-normal.woff2) format("woff2")}
-:root{color-scheme:light;--ink:#1d2a4d;--sea:#0b78b8;--paper:#fff;--soft:#e4f3fb;--rot:#ff3b5c;--gelb:#ffc414;--blau:#1c8dff;--big:"Titan One","Arial Rounded MT Bold",system-ui,sans-serif}
+:root{color-scheme:light;--ink:#1d2a4d;--sea:#0b78b8;--paper:#fff;--soft:#e4f3fb;--rot:#ff3b5c;--gelb:#ffc414;--blau:#1c8dff;--gruen:#17b04b;--big:"Titan One","Arial Rounded MT Bold",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;background:#8fdcec;color:var(--ink);font:600 16px/1.45 Nunito,system-ui,sans-serif}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block}
@@ -76,3 +76,8 @@ input:not([type=range]){font:800 16px Nunito,sans-serif;color:var(--ink);backgro
 #netMsg{margin:8px 0 0;font-weight:800;font-size:15px}#netMsg:empty{display:none}
 #net{position:absolute;left:16px;bottom:156px;background:#fff;border:3px solid var(--ink);border-radius:12px;padding:2px 10px;font-size:14px;font-weight:800}#net.bad{background:var(--ink);color:#fff}
 .mk.pl>div{background:var(--k);border-color:var(--ink)}.sheet p{margin:0}
+#alarm{display:grid;margin-top:10px;padding:8px 14px 10px;border-radius:12px;color:#fff;background:var(--w);text-align:left;font-size:16px;line-height:1.3}#alarm[hidden]{display:none}
+#alarm b{font:400 26px/1.2 var(--big)}#alarm strong{margin-top:4px}#alarm strong.bad{justify-self:start;background:#fff;color:#c3122f;border-radius:8px;padding:1px 10px}
+#alarm.heat{color:var(--ink)}
+#hud.warn::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 90px 18px var(--w);animation:warn 1s ease-in-out infinite alternate;pointer-events:none}@keyframes warn{from{opacity:.35}to{opacity:.9}}
+@media(prefers-reduced-motion:reduce){#hud.warn::before{animation:none;opacity:.6}}
