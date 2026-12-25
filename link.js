@@ -9,15 +9,34 @@ const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').s
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), v => ABC[v % ABC.length]).join('');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+// Ausweichweg (TURN), wenn zwei Anschlüsse sich nicht direkt erreichen. Die in PeerJS voreingestellten Server gibt es nicht mehr.
+// Open Relay von Metered veröffentlicht Server und Schlüssel für genau diese Nutzung, der Schlüssel ist kein Geheimnis:
+// https://www.metered.ca/tools/openrelay/
+const RELAY = { host: 'staticauth.openrelay.metered.ca', key: 'openrelayprojectsecret' };
+const STUN = { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] };
+async function iceServers(relay = RELAY) {
+  try {
+    const user = String(Math.floor(Date.now() / 1000) + 86400), t = new TextEncoder(), k = await crypto.subtle.importKey('raw', t.encode(relay.key), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+    const cred = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC', k, t.encode(user))))), h = relay.host;
+    return [STUN, { urls: relay.urls || [`turn:${h}:80`, `turn:${h}:443?transport=tcp`, `turns:${h}:443?transport=tcp`], username: user, credential: cred }];
+  } catch (e) { return [STUN]; }
+}
+// Welche Wege kennt dieser Anschluss? Nur für die Fehlermeldung.
+async function probe(config) {
+  const seen = new Set(); let pc; try { pc = new RTCPeerConnection(config); pc.createDataChannel('x'); pc.onicecandidate = e => { if (e.candidate && e.candidate.type) seen.add(e.candidate.type); }; await pc.setLocalDescription(await pc.createOffer()); for (let i = 0; i < 40 && !seen.has('relay') && pc.iceGatheringState !== 'complete'; i++) await wait(200); } catch (e) {} if (pc) pc.close();
+  return { stun: seen.has('srflx'), relay: seen.has('relay') };
+}
+
 class PeerLink {
   constructor(opts) { this.opts = opts || {}; this.id = ''; this.map = new Map(); this.conns = new Map(); this.tried = new Map(); this.sq = 0; this.last = null; this.closed = false; this.onstate = () => {}; }
   peers() { return this.map; }
+  probe() { return probe(this.opts.config); }
   open(id) { // eine Kennung beim Vermittlungsdienst anmelden
     return new Promise((ok, no) => { const p = id ? new Peer(id, this.opts) : new Peer(this.opts), t = setTimeout(() => { p.destroy(); no({ type: 'timeout' }); }, 12000); p.on('open', () => { clearTimeout(t); ok(p); }); p.on('error', e => { if (!p.open) { clearTimeout(t); p.destroy(); no(e); } }); });
   }
   // create: Raum anlegen, falls es ihn nicht gibt
   async enter(code, create) {
-    this.code = code; if (!this.peer) { this.peer = await this.open(); if (this.closed) return this.peer.destroy(); this.id = this.peer.id; this.peer.on('connection', c => this.accept(c)); this.peer.on('disconnected', () => { if (!this.closed) setTimeout(() => { try { if (!this.closed && !this.peer.destroyed && this.peer.disconnected) this.peer.reconnect(); } catch (e) {} }, 2000); }); this.peer.on('error', e => { if (e.type === 'peer-unavailable') return; console.warn('Verbindung:', e.type); });
+    this.code = code; if (!this.opts.config) this.opts = { ...this.opts, config: { iceServers: await iceServers(this.opts.relay) } }; if (this.closed) return; if (!this.peer) { this.peer = await this.open(); if (this.closed) return this.peer.destroy(); this.id = this.peer.id; this.peer.on('connection', c => this.accept(c)); this.peer.on('disconnected', () => { if (!this.closed) setTimeout(() => { try { if (!this.closed && !this.peer.destroyed && this.peer.disconnected) this.peer.reconnect(); } catch (e) {} }, 2000); }); this.peer.on('error', e => { if (e.type === 'peer-unavailable') return; console.warn('Verbindung:', e.type); });
       this.timer = setInterval(() => this.care(), 1000); }
     for (let i = 0; i < 3 && !this.closed; i++) {
       const list = await this.knock(code); if (list) { if (list.length >= MAX) throw { type: 'full' }; list.forEach(id => this.connect(id)); if (!list.length || await this.reached()) return; throw { type: 'blocked' }; }
@@ -25,11 +44,11 @@ class PeerLink {
     }
     throw { type: 'timeout' };
   }
-  async reached() { for (let i = 0; i < 60; i++) { if (this.conns.size) return true; await wait(200); } return false; }
+  async reached() { for (let i = 0; i < 100; i++) { if (this.conns.size) return true; await wait(200); } return false; }
   knock(code) { // an der Tür fragen, wer da ist; null, wenn es den Raum nicht gibt
     return new Promise((ok, no) => {
       const c = this.peer.connect(PRE + code, { reliable: true, serialization: 'raw' }); const end = (f, v) => { clearTimeout(t); this.peer.off('error', bad); f(v); setTimeout(() => c.close(), 300); };
-      const t = setTimeout(() => end(no, { type: 'blocked' }), 12000), bad = e => { if (e.type === 'peer-unavailable' && String(e.message).includes(PRE + code)) end(ok, null); else if (e.type === 'network' || e.type === 'server-error') end(no, e); };
+      const t = setTimeout(() => end(no, { type: 'blocked' }), 20000), bad = e => { if (e.type === 'peer-unavailable' && String(e.message).includes(PRE + code)) end(ok, null); else if (e.type === 'network' || e.type === 'server-error') end(no, e); };
       this.peer.on('error', bad); c.on('data', d => { try { const l = JSON.parse(d).list; end(ok, l.filter(x => typeof x === 'string' && x !== this.id).slice(0, MAX)); } catch (e) { end(no, { type: 'blocked' }); } });
     });
   }
