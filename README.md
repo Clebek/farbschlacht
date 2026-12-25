@@ -1,0 +1,25 @@
+# Farbschlacht
+
+Cartoon-Schnecken malen eine griechische Inselstadt an, allein oder gemeinsam im Browser (PC, Tastatur und Maus).
+
+## Gemeinsam spielen
+1. Name eintragen und **Raum öffnen**.
+2. **Einladungslink kopieren** und verschicken, oder den fünfstelligen Code durchgeben.
+3. Alle wählen Team und Schnecke, eine Person drückt **Partie starten**. Freie Schnecken spielt der Computer.
+
+Wer später kommt, kann einsteigen. Wer geht, wird vom Computer ersetzt.
+
+## Aufbau
+Reine Webseite ohne Build-Schritt. Lokal starten: `npx http-server .`
+
+| Datei | Inhalt |
+| --- | --- |
+| `sim.js` | Spielregeln und Computerschnecken, ohne Grafik |
+| `net.js` | Gemeinsamer Spielstand, unabhängig von der Art der Verbindung |
+| `link.js` | Verbindung zwischen den Browsern (WebRTC über PeerJS), Räume und Codes |
+| `view.js` | 3D-Darstellung mit Three.js |
+| `main.js` | Eingabe, Menü, Anzeige, Spielschleife |
+| `vendor/` | Three.js, PeerJS und Schriften mit Lizenzen |
+| `test/netztest.js` | Simuliert mehrere Spieler mit Verzögerung und Paketverlust: `node test/netztest.js` |
+
+Die Browser verbinden sich direkt miteinander. Beim Finden hilft der kostenlose Vermittlungsdienst von PeerJS. Dabei sehen Mitspieler und Dienst technisch bedingt die IP-Adresse.

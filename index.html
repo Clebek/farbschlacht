@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Farbschlacht</title>
+<meta name="description" content="Cartoon-Schnecken malen eine griechische Inselstadt an. Allein oder mit Freunden per Link.">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <div id="scores"></div>
+  <section id="event"><div class="row"><b id="evKind"></b><h2 id="evTitle"></h2><span id="evTime"></span></div><p id="evText"></p><div id="evBar"><i></i></div><div id="evGoals"></div></section>
+  <div id="mates"></div>
+  <div id="net" hidden></div>
+  <div id="marks"></div>
+  <div id="toasts"></div>
+  <div id="cross" hidden></div>
+  <div id="tank"><div class="jar"><i id="tankFill"></i><b id="tankNum"></b></div><div><strong id="tankName"></strong><span id="tankLine"></span></div></div>
+  <div id="hint"></div>
+  <div id="keys"><span><kbd>Leertaste</kbd> abgeben</span><span><kbd>Umschalt</kbd> dick malen</span><span><kbd>Q</kbd> Hilfe</span><span><kbd>R</kbd> Rückteleport</span><span><kbd>M</kbd> Überblick</span><span><kbd>Esc</kbd> Pause</span></div>
+</div>
+
+<main id="menu">
+  <div class="intro">
+    <h1>Farbschlacht</h1>
+    <p class="lead">Deine Spur ist Straße, Vorrat und Schwachstelle zugleich. Bring Farbe in die weiße Stadt und lass dir den Rückweg nicht abschneiden.</p>
+    <fieldset id="room"><legend>Mit Freunden spielen</legend>
+      <label class="nm">Dein Name <input id="name" maxlength="14" autocomplete="off" spellcheck="false"></label>
+      <div id="netOff"><button id="openRoom">Raum öffnen</button><form id="codeForm"><input id="code" maxlength="5" placeholder="Code" aria-label="Raumcode" autocomplete="off" spellcheck="false"><button>Beitreten</button></form></div>
+      <div id="netOn" hidden><div class="code"><span>Raum <b id="codeTxt"></b></span><button id="copy">Einladungslink kopieren</button><button id="exitRoom">Raum verlassen</button></div><ul id="who"></ul></div>
+      <p id="netMsg" role="status"></p>
+    </fieldset>
+    <fieldset><legend>Dein Team</legend><div class="pick" id="teams"></div></fieldset>
+    <fieldset><legend>Deine Schnecke</legend><div class="pick" id="roles"></div></fieldset>
+    <button id="start" class="big" disabled>Lädt …</button>
+    <p id="err" role="alert"></p>
+    <details id="tune"><summary>Regeln einstellen</summary><div id="sliders"></div><button id="reset">Standardwerte</button></details>
+  </div>
+  <div class="how">
+    <h2>So geht’s</h2>
+    <ul>
+      <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> kriechen, auch Wände hoch und kopfüber. Die Maus dreht die Kamera.</li>
+      <li><kbd>Leertaste</kbd> halten, um am Ziel oder bei Mitspielerinnen Farbe abzugeben.</li>
+      <li><kbd>Umschalt</kbd> halten malt den Weg dicker. Dicke Wege sind für Gegner teurer.</li>
+      <li><kbd>Q</kbd> ruft Hilfe, wenn du festsitzt. <kbd>R</kbd> bringt dich langsam zur Basis zurück.</li>
+      <li><kbd>M</kbd> zeigt die Stadt von oben, <kbd>N</kbd> schaltet den Ton um.</li>
+    </ul>
+    <p class="cost">Eigene Spur: gratis und schnell. Weißer Boden: 1 Farbe pro Schritt. Fremde Farbe sperrt den Weg: Durch kommst du nur, wenn du sie übermalst, je nach Dicke für <span id="overTxt"></span> Farbe pro Schritt.</p>
+  </div>
+</main>
+
+<div id="load" class="sheet" hidden><div><h2>Du steigst ein …</h2><p id="loadTxt">Die bemalte Stadt wird übertragen.</p><button id="cancel">Abbrechen</button></div></div>
+<div id="pause" class="sheet" hidden><div><h2 id="pauseH">Pause</h2><p id="pauseTxt" hidden>Die Partie läuft für die anderen weiter.</p><button id="resume" class="big">Weiter</button><button id="quit">Partie beenden</button></div></div>
+<div id="end" hidden><h2 id="endTitle"></h2><div id="endRows"></div><p id="endNote"></p><button id="again" class="big">Weiter</button></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="sim.js"></script>
+<script src="net.js"></script>
+<script src="link.js"></script>
+<script src="view.js"></script>
+<script src="main.js"></script>
+</body></html>
