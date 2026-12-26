@@ -41,7 +41,7 @@ Das Skript lädt beim ersten Mal Godot 4.8 und die Exportvorlagen (rund 1,3 GB) 
 | `godot/view/` | 3D-Darstellung und Shader |
 | `godot/ui/`, `godot/Main.cs` | Menü, Anzeige, Ton, Eingabe, Spielablauf |
 | `godot/bauen.sh`, `godot/paket/` | Baut das fertige Archiv, dazu Startanleitung und Lizenzen |
-| `godot/test/` | Vergleich mit der Browser-Fassung und Netztest |
+| `godot/test/` | Vergleich mit der Browser-Fassung, Netztest und stockendes Netz (`dotnet run -c Release -- stau`) |
 
 ## Aufbau
 Die Browser-Fassung ist eine reine Webseite ohne Build-Schritt. Lokal starten: `npx http-server .`

@@ -16,6 +16,7 @@ else if (cmd == "partie")
     while (!g.Over && g.T < 1500) { long a = Stopwatch.GetTimestamp(); g.Mark(); g.Step(1 / 60.0); top = Math.Max(top, Stopwatch.GetTimestamp() - a); n++; g.Events.Clear(); g.Dirty.Clear(); if (g.T >= next) { next += 10; Console.WriteLine(Line(g)); } }
     Console.WriteLine("Ende " + Line(g) + " Sieger " + g.Ranking()[0]); Console.Error.WriteLine($"{n} Schritte, {sw.Elapsed.TotalMilliseconds / n:F3} ms je Schritt, längster {top * 1000.0 / Stopwatch.Frequency:F1} ms");
 }
+else if (cmd == "stau") Stau.Lauf(args.Length > 1 ? double.Parse(args[1]) : 600, args.Length > 2); // stau [Sekunden] [alt]: Hänger und Rechenzeit bei stockendem Netz
 else if (cmd == "zeiten")
 {
     var g = new Game(7, 1); while (!g.Over && g.T < 600) { long a = Stopwatch.GetTimestamp(); int p = g.Pi; g.Mark(); g.Step(1 / 60.0); double ms = (Stopwatch.GetTimestamp() - a) * 1000.0 / Stopwatch.Frequency; if (ms > 6) Console.WriteLine($"{g.T:F2} Phase {p}->{g.Pi} {ms:F1} ms {string.Join(",", g.Events.Select(e => e.Type + (e.G?.Type)))}"); g.Events.Clear(); }
