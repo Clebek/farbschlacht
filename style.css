@@ -81,3 +81,4 @@ input:not([type=range]){font:800 16px Nunito,sans-serif;color:var(--ink);backgro
 #alarm.heat{color:var(--ink)}
 #hud.warn::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 90px 18px var(--w);animation:warn 1s ease-in-out infinite alternate;pointer-events:none}@keyframes warn{from{opacity:.35}to{opacity:.9}}
 @media(prefers-reduced-motion:reduce){#hud.warn::before{animation:none;opacity:.6}}
+#evBar[hidden]{display:none}

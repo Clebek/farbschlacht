@@ -17,6 +17,9 @@ const TEAMS = [
 ];
 const NT = TEAMS.length, ALL = TEAMS.map((_, i) => i);
 const MIX = { '01': 'Orange', '12': 'Limette', '23': 'Türkis', '30': 'Violett' };
+// Finale: Punkte füllen den Leuchtturm vor. Mehr Punkte bringen immer mehr Vorsprung, jeder weitere aber etwas weniger.
+// Voll ist er, wenn das führende Team noch REST Farbe dazugibt; wer weniger Punkte hat, braucht entsprechend mehr.
+const REST = 180, head = v => 5 * Math.max(0, v) ** 0.7;
 const WARN = 20; // so viele Sekunden vor Hitze und Regen wird gewarnt
 const ROLES = {
   // wid: Breite der Spur, lev: Stärke der Spur ohne Umschalttaste
@@ -235,7 +238,7 @@ const PHASES = [
   { id: 'storm', kind: 'rain', dur: 16, title: 'Unwetter', text: 'Der Leuchtturm blieb dunkel. Selbst starke Wege leiden.' },
   { id: 'boats', kind: 'comp', dur: 60, title: 'Schiffe taufen', text: 'Wer ein Boot zuerst füllt, bekommt es.' },
   { id: 'rain2', kind: 'rain', dur: 14, title: 'Noch ein Schauer', text: 'Achtet auf euren Rückweg.' },
-  { id: 'final', kind: 'comp', dur: 60, title: 'Letzter Anstrich', text: 'Wer bringt am meisten Farbe zum Leuchtturm?' },
+  { id: 'final', kind: 'comp', dur: 60, title: 'Letzter Anstrich', text: 'Eure Punkte haben den Leuchtturm schon vorgefüllt. Wer ihn zuerst voll hat, gewinnt!' },
 ];
 
 class Game {
@@ -278,20 +281,22 @@ class Game {
   get phase() { return PHASES[this.pi]; }
   get alarm() { const n = PHASES[this.pi + 1]; return !this.over && n && (n.kind === 'heat' || n.kind === 'rain') && this.phase.kind !== 'rain' ? n : null; } // was als Nächstes Wege bedroht
   get coop() { return !!this.phase && this.phase.kind === 'coop'; }
-  addScore(t, v, why, at) { this.score[t] = Math.max(0, this.score[t] + v); this.emit('score', { team: t, v, why, at }); }
+  addScore(t, v, why, at) { if (this.over || (this.phase && this.phase.id === 'final')) return; // im Finale zählt nur noch der Leuchtturm
+    this.score[t] = Math.max(0, this.score[t] + v); this.emit('score', { team: t, v, why, at }); }
 
   // ---------- Phasen ----------
   need(g) {
     const k = this.R.need * this.R.teamSize / 3;
-    return Math.round(k * (g.team >= 0 ? 40 + 20 * g.stage : g.perm ? (g.owner < 0 ? 28 : 42) : g.type === 'amph' ? 52 : g.type === 'light' ? 120 : 55));
+    return Math.round(k * (g.team >= 0 ? 40 + 20 * g.stage : g.perm ? (g.owner < 0 ? 28 : 42) : g.type === 'amph' ? 52 : g.type === 'light' ? (this.over || (this.phase && this.phase.id === 'final') ? head(Math.max(...this.score)) + REST : 120) : 55));
   }
   accepts(g, t) {
     const p = this.phase; if (!p || this.over) return 0;
     if (p.id === 'heat') return g.type === 'boat' || (g.team >= 0 && g.team !== t) ? 0 : 999;
+    if (p.id === 'final') return g.type === 'light' ? Math.max(0, this.need(g) - g.amt[t]) : 0;
     if (g.team >= 0) return g.team === t ? this.need(g) - g.amt[t] : 0;
     if (g.perm) return g.owner === t ? 0 : this.need(g) - g.amt[t];
     if (g.type === 'amph') { if (p.id === 'mix') return g.pair.includes(t) ? Math.max(0, this.need(g) - g.amt[t]) : 0; return p.id === 'flip' ? 999 : 0; }
-    if (g.type === 'light') return p.id === 'light' ? Math.max(0, this.need(g) - g.amt[t]) : p.id === 'final' ? 999 : 0;
+    if (g.type === 'light') return p.id === 'light' ? Math.max(0, this.need(g) - g.amt[t]) : 0;
     return p.id === 'boats' && g.owner < 0 ? this.need(g) - g.amt[t] : 0;
   }
   nextPhase() {
@@ -303,7 +308,7 @@ class Game {
     this.left = this.dur = p.dur * (p.kind === 'rain' ? 1 : this.R.time); this.warned = false;
     const G = this.W.goals;
     if (p.id === 'mix' || p.id === 'flip') for (const g of G) if (g.type === 'amph') { g.amt = ALL.map(() => 0); g.done = false; }
-    if (p.id === 'light' || p.id === 'final') for (const g of G) if (g.type === 'light') { g.amt = ALL.map(() => 0); g.done = false; }
+    if (p.id === 'light' || p.id === 'final') for (const g of G) if (g.type === 'light') { g.amt = ALL.map(() => 0); g.done = false; g.owner = -1; if (p.id === 'final') { g.amt = this.score.map(v => head(v) * this.R.need * this.R.teamSize / 3); } }
     this.hot = ALL.map(() => 0); if (p.kind === 'heat') this.bursts = [];
     if (p.kind === 'rain') this.startRain(p);
     for (const s of this.snails) if (!s.human && s.mode !== 'stuck' && s.mode !== 'port') s.think = this.rand() * 0.8;
@@ -337,11 +342,12 @@ class Game {
       ALL.forEach(t => this.addScore(t, g.done ? 60 : -30, g.done ? 'Leuchtturm' : 'Unwetter'));
       this.emit('result', { ok: g.done, text: g.done ? 'Der Leuchtturm strahlt: 60 Punkte für jedes Team, der Sturm zieht vorbei.' : 'Der Leuchtturm blieb dunkel: Alle verlieren 30 Punkte.' });
     }
-    if (p.id === 'final') rank(G[0], [100, 60, 30, 10]);
+    if (p.id === 'final') { G[0].owner = this.ranking()[0]; G[0].done = true; }
   }
+  ranking() { const g = this.W.goals[0]; return ALL.slice().sort((a, b) => (g.owner === b) - (g.owner === a) || g.amt[b] - g.amt[a] || this.score[b] - this.score[a]); } // Endstand nach Füllung des Leuchtturms
   finish() {
     this.over = true;
-    this.total = this.count.map(Math.round); ALL.forEach(t => this.addScore(t, Math.round(this.count[t] / 10), 'Bunte Stadt'));
+    this.total = this.count.map(Math.round);
     for (const g of this.W.goals) if (g.owner >= 0) this.burst(g, g.owner, g.type === 'light' ? 9 : 7, 2);
     this.emit('over', {});
   }
@@ -477,13 +483,13 @@ class Game {
   // ---------- Schritt ----------
   step(dt) {
     if (this.over) return;
-    this.t += dt; this.left -= dt;
+    this.t += dt; if (this.phase.id !== 'final') this.left -= dt; // das Finale hat keine Uhr
     if (this.phase.kind === 'rain') this.rain();
     const nx = PHASES[this.pi + 1];
     if (!this.warned && this.left < (this.alarm ? WARN : 10) && nx && this.phase.kind !== 'rain') { this.warned = true; this.emit('soon', { phase: nx }); }
-    if (this.left <= 0) { this.nextPhase(); if (this.over) return; }
+    if (this.left <= 0 || (this.phase.id === 'final' && this.W.goals[0].owner >= 0)) { this.nextPhase(); if (this.over) return; }
     this.connT -= dt; if (this.connT <= 0) { this.connT = 0.4; this.connect(); }
-    for (const s of this.snails) this.stepSnail(s, dt);
+    for (const s of this.snails) { this.stepSnail(s, dt); if (this.phase.id === 'final' && this.W.goals[0].owner >= 0) break; }
     this.animate(dt);
   }
   connect() {
@@ -548,6 +554,7 @@ class Game {
     const v = Math.min(s.tank, 18 * dt, room); s.tank -= v; g.amt[s.team] += v; s.giving = 1;
     const need = this.need(g), full = g.amt[s.team] >= need - 0.01, id = this.phase.id;
     if (g.perm && full) { g.owner = s.team; g.amt = ALL.map(() => 0); this.addScore(s.team, g.team >= 0 ? (g.far ? 45 : 30) + 10 * g.stage : 25, g.name, g); g.stage++; this.burst(g, s.team, 4, 2); this.emit('done', { g }); }
+    else if (id === 'final' && full) { g.owner = s.team; this.emit('done', { g }); }
     else if (g.type === 'boat' && full) { g.owner = s.team; g.done = true; this.addScore(s.team, 45, 'Boot', g); this.burst(g, s.team, 3, 2); this.emit('done', { g }); if (W1(this, 'boat')) this.left = Math.min(this.left, WARN); }
     else if (id === 'mix' && g.type === 'amph' && !g.done && g.pair.every(t => g.amt[t] >= need - 0.01)) { g.done = true; g.pair.forEach(t => this.addScore(t, 40, g.name, g)); this.emit('done', { g }); if (W1(this, 'amph')) this.left = Math.min(this.left, 4); }
     else if (id === 'light' && g.type === 'light' && !g.done && g.amt.every(a => a >= need - 0.01)) { g.done = true; this.emit('done', { g }); this.left = Math.min(this.left, 3); }

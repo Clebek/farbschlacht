@@ -304,7 +304,7 @@ class View {
     const B = u.uB.value, S = u.uS.value, own = g.owner, none = () => S.set(-1, -1, -1, -1); B[4].set(own >= 0 ? COL[own] : '#f2f6ff');
     const stack = sc => { let y = 0; for (let i = 0; i < 4; i++) { y += a[i] * sc; B[i].set(COL[i]); S.setComponent(i, y < 0.004 ? -1 : y); } }, sum = a.reduce((p, c) => p + c, 0);
     if (g.type === 'amph' && (ph === 'mix' || ph === 'build')) { const [p, q] = g.pair, sm = Math.min(a[p], a[q]) / need, l = a[p] > a[q] ? p : q, y = sm + Math.abs(a[p] - a[q]) / need / 2; B[0].set(MIXC['' + p + q]); B[1].set(COL[l]); S.set(sm, y, y, y); if (y < 0.01) none(); }
-    else if (g.type === 'amph' || (g.type === 'light' && ph === 'final')) { stack(1 / Math.max(sum, g.type === 'light' ? 260 : 130)); if (g.done && own >= 0) none(); }
+    else if (g.type === 'amph') { stack(1 / Math.max(sum, 130)); if (g.done && own >= 0) none(); }
     else if (g.type === 'light') { stack(1 / 4 / need); if (G.over && own >= 0) none(); }
     else { const l = Sim.ALL.reduce((x, y) => a[y] > a[x] ? y : x, 0), y = a[l] / need; B[0].set(own === l ? MIXD[l] : COL[l]); S.set(y, y, y, y); if (y < 0.01) none(); }
     if (v.sails) v.sails.forEach((m, i) => m.color.set(own >= 0 ? (i % 2 ? '#ffffff' : COL[own]) : '#ffffff'));

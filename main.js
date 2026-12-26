@@ -70,8 +70,8 @@ function lobby(dt) { // Liste der Anwesenden; beginnt jemand eine Partie, geht e
 }
 function finish() {
   state = 'end'; view.mode = 'end'; view.over = 0; if (document.pointerLockElement) document.exitPointerLock(); $('hud').hidden = true;
-  const s = game.score, o = ALL.slice().sort((a, b) => s[b] - s[a]), me = game.human.team; $('endTitle').textContent = o[0] === me ? 'Gewonnen! Die Stadt leuchtet.' : `Team ${TEAMS[o[0]].name} gewinnt.`;
-  $('endRows').innerHTML = o.map(t => `<div class="er" style="--t:${COL[t]}"><b>${TEAMS[t].name}</b><div><i style="width:0" data-w="${s[t] / Math.max(1, s[o[0]]) * 100}"></i></div><span>${s[t]} Punkte, ${game.total[t]} Felder</span></div>`).join('');
+  const s = game.score, o = game.ranking(), L = game.W.goals[0], full = game.need(L), me = game.human.team; $('endTitle').textContent = o[0] === me ? 'Gewonnen! Die Stadt leuchtet.' : `Team ${TEAMS[o[0]].name} gewinnt.`;
+  $('endRows').innerHTML = o.map(t => `<div class="er" style="--t:${COL[t]}"><b>${TEAMS[t].name}</b><div><i style="width:0" data-w="${Math.min(100, L.amt[t] / full * 100)}"></i></div><span>${Math.min(100, Math.floor(L.amt[t] / full * 100 + 0.01))} %, ${s[t]} Punkte</span></div>`).join('');
   $('endNote').textContent = `Koop-Events geschafft: ${game.stats.coop} von 2. Rettungen: ${game.stats.rescue}. Vom Regen abgewaschen: ${Math.round(game.stats.washed)} Felder.`;
   tune(o[0] === me ? [0, 4, 7, 12, 16] : [7, 4, 0]); setTimeout(() => { if (state !== 'end') return; $('end').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.er i').forEach(i => i.style.width = i.dataset.w + '%'))); }, 2600);
 }
@@ -158,17 +158,17 @@ function hud(dt) {
   document.querySelector('.jar').classList.toggle('low', f < 0.12); const con = h.lk, base = W.base[h.face] === h.team;
   $('tankLine').textContent = base ? (f < 1 ? 'Tankt auf …' : 'Voll') : con ? 'Weg zur Basis frei' : 'Von der Basis abgeschnitten'; $('tankLine').classList.toggle('cut', !con && !base);
   const x = hint(); if (x !== hintTxt) { hintTxt = x; $('hint').innerHTML = x; }
-  const [kn, kc] = KIND[p.kind]; $('event').style.setProperty('--k', kc); $('evKind').textContent = kn; $('evTitle').textContent = p.title; $('evText').textContent = p.text; $('evTime').textContent = Math.max(0, Math.ceil(G.left)); $('evTime').classList.toggle('hot', G.left < 10 && p.kind !== 'rain'); $('evBar').firstChild.style.width = Math.max(0, G.left / G.dur) * 100 + '%';
+  const [kn, kc] = KIND[p.kind]; $('event').style.setProperty('--k', kc); $('evKind').textContent = kn; $('evTitle').textContent = p.title; $('evText').textContent = p.text; const fin = p.id === 'final'; $('evTime').textContent = fin ? '' : Math.max(0, Math.ceil(G.left)); $('evTime').classList.toggle('hot', !fin && G.left < 10 && p.kind !== 'rain'); $('evBar').hidden = fin; $('evBar').firstChild.style.width = Math.max(0, G.left / G.dur) * 100 + '%';
   alarm(G, h);
   const ty = { mix: 'amph', flip: 'amph', light: 'light', final: 'light', boats: 'boat' }[p.id];
   $('evGoals').innerHTML = !ty ? '' : W.goals.filter(g => g.type === ty).map((g, i) => {
     const n = G.need(g), bar = (a, c, m) => `<i style="width:${Math.min(100, a / m * 100)}%;background:${c}"></i>`, sum = Math.max(1, g.amt.reduce((a, b) => a + b, 0));
     const lab = g.type === 'amph' ? MIX['' + g.pair[0] + g.pair[1]] : g.type === 'boat' ? 'Boot ' + (i + 1) : g.name;
-    const body = p.id === 'mix' ? g.pair.map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'light' ? ALL.map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'boats' ? `<div>${g.owner >= 0 && g.done ? bar(1, COL[g.owner], 1) : ALL.map(t => bar(g.amt[t], COL[t], n * 4)).join('')}</div>` : `<div>${ALL.map(t => bar(g.amt[t], COL[t], sum)).join('')}</div>`;
+    const body = p.id === 'mix' ? g.pair.map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'light' || p.id === 'final' ? ALL.map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'boats' ? `<div>${g.owner >= 0 && g.done ? bar(1, COL[g.owner], 1) : ALL.map(t => bar(g.amt[t], COL[t], n * 4)).join('')}</div>` : `<div>${ALL.map(t => bar(g.amt[t], COL[t], sum)).join('')}</div>`;
     return `<div class="eg ${g.done ? 'done' : ''}">${lab}${g.done ? ' fertig' : ''}${body}</div>`;
   }).join('');
   if (link) { const hk = match.role === 'client' && performance.now() - match.lastPk > 1000, ms = Math.round((match.rtt || 0) / 10) * 10, t = !link.peers().size ? 'Allein im Raum ' + link.code : hk ? 'Verbindung hakt …' : match.role === 'host' ? `Raum ${link.code}, du leitest` : `Raum ${link.code}, ${ms} ms`; if ($('net').textContent !== t) $('net').textContent = t; $('net').className = hk ? 'bad' : ''; }
-  [...$('scores').children].forEach((d, i) => { const v = d.lastChild, n = String(G.score[i]); if (v.textContent !== n) v.textContent = n; });
+  [...$('scores').children].forEach((d, i) => { const v = d.lastChild, n = p.id === 'final' ? Math.floor(W.goals[0].amt[i] / G.need(W.goals[0]) * 100) + '%' : String(G.score[i]); if (v.textContent !== n) v.textContent = n; });
   const MODE = { go: 'liefert', home: 'tankt nach', rescue: 'rettet', stuck: 'sitzt fest', port: 'teleportiert', cut: 'kappt Wege', idle: 'wartet' };
   document.querySelectorAll('.mt').forEach(d => { const s = G.snails[+d.dataset.i]; d.children[1].textContent = s.human ? (s.distress ? 'sitzt fest' : 'spielt mit') : s.mate === h && s.mode === 'rescue' ? 'kommt zu dir' : MODE[s.mode] || ''; d.querySelector('i').style.width = s.tank / s.cap * 100 + '%'; d.classList.toggle('sos', s.distress); });
 }
