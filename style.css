@@ -89,7 +89,7 @@ input:not([type=range]){font:800 16px Nunito,sans-serif;color:var(--ink);backgro
 #replay{margin-left:12px}
 
 /* Grafikstufe und Messanzeige */
-.gfx{grid-template-columns:repeat(4,minmax(0,1fr))}.gfx button{text-align:center;padding:6px 4px;font-size:14px}
+.gfx{grid-template-columns:repeat(5,minmax(0,1fr))}.gfx button{text-align:center;padding:6px 2px;font-size:12.5px}.gfxNote{margin:8px 0 0;font-size:14px}
 #pause .gfx{margin:0 0 14px}#pause .gfx button[aria-pressed=true]{box-shadow:none}
 #soft{margin:0;padding:10px 14px;background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:14px;font-weight:800;font-size:15px}
 #meter{position:fixed;right:16px;top:190px;z-index:9;margin:0;padding:8px 12px;max-width:min(420px,60vw);white-space:pre-wrap;background:var(--ink);color:#fff;border-radius:10px;font:600 13px/1.45 Nunito,system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}

@@ -10,7 +10,7 @@ Cartoon-Schnecken malen eine griechische Inselstadt an, allein oder gemeinsam im
 Wer später kommt, kann einsteigen. Wer geht, wird vom Computer ersetzt.
 
 ## Wenn es ruckelt
-Taste **F** zeigt Bilder pro Sekunde, Rechenzeit und die benutzte Grafikkarte. Im Menü und in der Pause lässt sich die Grafik auf Hoch, Mittel oder Niedrig stellen; Automatisch senkt die Auflösung nur, wenn es nötig ist und hilft.
+Taste **F** zeigt Bilder pro Sekunde, Rechenzeit und die benutzte Grafikkarte. Im Menü und in der Pause lässt sich die Grafik auf Hoch, Mittel, Niedrig oder Sparsam (schlichtere Stadt, für einfache PCs) stellen; Automatisch senkt die Auflösung nur, wenn es nötig ist und hilft.
 
 ## Aufbau
 Reine Webseite ohne Build-Schritt. Lokal starten: `npx http-server .`
