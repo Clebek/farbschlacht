@@ -8,7 +8,7 @@ const keys = new Set();
 const SL = [
   ['teamSize', 'Schnecken pro Team', 2, 4, 1], ['tank', 'Farbspeicher', 20, 80, 5], ['speed', 'Tempo', 3, 8, 0.5], ['enemySpeed', 'Tempo der Gegner', 0.5, 1.3, 0.05],
   ['time', 'Dauer der Events', 0.5, 2, 0.1], ['need', 'Farbbedarf der Ziele', 0.5, 2, 0.1], ['o1', 'Dünne Spur übermalen', 1, 10, 1], ['o2', 'Mittlere Spur übermalen', 1, 12, 1], ['o3', 'Dicke Spur übermalen', 1, 25, 1]];
-const DEF = { name: ['Mira', 'Theo', 'Nikos', 'Lola', 'Pelle', 'Juno'][Math.random() * 6 | 0], team: 3, role: 'all', teamSize: 3, tank: 40, speed: 5, enemySpeed: 0.95, time: 1, need: 1, o1: 3, o2: 6, o3: 9 };
+const DEF = { name: ['Mira', 'Theo', 'Nikos', 'Lola', 'Pelle', 'Juno'][Math.random() * 6 | 0], team: 3, role: 'all', teamSize: 3, tank: 40, speed: 5, enemySpeed: 0.95, time: 1, need: 1, gfx: 'auto', o1: 3, o2: 6, o3: 9 };
 let set = { ...DEF }; try { const old = JSON.parse(localStorage.getItem('farbschlacht2') || '{}'); set = { ...DEF, ...(old.name ? { name: old.name } : {}), ...JSON.parse(localStorage.getItem('farbschlacht3') || '{}') }; } catch (e) {}
 const save = () => { try { localStorage.setItem('farbschlacht3', JSON.stringify(set)); } catch (e) {} };
 function drawMenu() {
@@ -20,7 +20,7 @@ function drawMenu() {
 $('teams').onclick = e => { const b = e.target.closest('button'); if (b) { set.team = +b.dataset.t; save(); drawMenu(); } };
 $('roles').onclick = e => { const b = e.target.closest('button'); if (b) { set.role = b.dataset.r; save(); drawMenu(); } };
 $('sliders').oninput = e => { set[e.target.id.slice(2)] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; $('overTxt').textContent = `${set.o1}, ${set.o2} oder ${set.o3}`; save(); };
-$('reset').onclick = () => { set = { ...DEF, name: set.name, team: set.team, role: set.role }; save(); drawMenu(); };
+$('reset').onclick = () => { set = { ...DEF, name: set.name, team: set.team, role: set.role, gfx: set.gfx }; save(); drawMenu(); };
 
 // ---------- Ton ----------
 let ac; const snd = (f, d = 0.12, v = 0.12, type = 'sine', to = f, delay = 0) => {
@@ -93,6 +93,7 @@ const GAMEKEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'Arrow
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'KeyN' && state !== 'menu') { mute = !mute; toast(mute ? 'Ton aus' : 'Ton an', '#24304f'); }
+  if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { box.hidden = !box.hidden; log.ms = []; log.js = []; log.at = 300; box.textContent = 'Misst …'; }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'play') return pause(true); if (state === 'pause') return pause(false); }
   if (state !== 'play' || e.ctrlKey || e.metaKey || e.altKey) return; if (GAMEKEYS.includes(e.code)) e.preventDefault(); keys.add(e.code); if (e.repeat) return;
   const h = game.human;
@@ -223,20 +224,30 @@ function events() {
 // ---------- Schleife ----------
 function frame(dt, raw = dt) {
   if (state === 'pause' && !shared()) { if (match && link) { match.sendT -= dt; if (match.sendT <= 0) { match.sendT = 0.1; match.push(); } } view.render(); return; }
-  if (state === 'menu') { if (!game.over) { acc = Math.min(acc + dt, 0.1); while (acc >= 1 / 60 && !game.over) { acc -= 1 / 60; game.step(1 / 60); } } if (match) match.step(raw); lobby(dt); if (state !== 'menu') return; }
+  if (state === 'menu') { if (!game.over) { acc = Math.min(acc + dt, 0.1); while (acc >= 1 / 60 && !game.over) { acc -= 1 / 60; game.mark(); game.step(1 / 60); } } if (match) match.step(raw); lobby(dt); if (state !== 'menu') return; }
   else {
     if (game.human && state !== 'load' && !game.over) input(); match.step(raw); if (match.moved) return enter(match.moved);
     if (state === 'load') { loadT += dt; if (match.synced()) begin(); else if (loadT > 15 || game.over) { menu(); say('Einsteigen hat nicht geklappt. Vielleicht ist kein Platz mehr frei.'); return; } }
     else if (!game.human) { menu(); say('Dein Platz ist nicht mehr frei.'); return; }
   }
   if (state === 'load') game.events.length = 0; else events(); if (game.over && (state === 'play' || state === 'pause')) { $('pause').hidden = true; finish(); } if (game.over && state === 'menu') { game = demoGame(); view.load(game); }
-  if (film && film.g === game && !(reel && reel.p)) film.tick(); reelStep(dt); view.update(dt); view.cam.updateMatrixWorld(); if (state === 'play' || state === 'pause') hud(dt); view.render();
+  if (film && film.g === game && !(reel && reel.p)) film.tick(); reelStep(dt); view.mix = game.over || state === 'load' ? 1 : state === 'menu' ? acc * 60 : match.role === 'host' ? match.acc * 60 : 1; view.update(dt); view.cam.updateMatrixWorld(); if (state === 'play' || state === 'pause') hud(dt); view.render();
 }
-function loop(t) { const raw = t - last || 16, dt = Math.min(0.05, raw / 1000); last = t; if (!window.__stop) { if (raw < 400) view.tuneSpeed(raw); frame(dt, Math.min(0.1, raw / 1000)); } requestAnimationFrame(loop); }
-drawMenu();
+function loop(t) { const raw = t - last || 16, dt = Math.min(0.05, raw / 1000); last = t; if (!window.__stop) { if (raw < 400) view.tuneSpeed(raw); const a = performance.now(); frame(dt, Math.min(0.1, raw / 1000)); if (raw < 400) meter(raw, performance.now() - a); } requestAnimationFrame(loop); }
+// ---------- Messanzeige (Taste F) ----------
+const box = $('meter'), log = { ms: [], js: [], at: 0 };
+function meter(raw, js) {
+  if (box.hidden) return; log.ms.push(raw); log.js.push(js); if (log.ms.length > 300) { log.ms.shift(); log.js.shift(); } if ((log.at -= raw) > 0) return; log.at = 500;
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length, n = (v, d = 1) => v.toFixed(d).replace('.', ','), top = a => a.slice().sort((x, y) => y - x)[Math.floor(a.length / 100)], i = view.r.info.render, c = view.r.domElement;
+  box.textContent = [`${n(1000 / mean(log.ms), 0)} Bilder pro Sekunde`, `Bildabstand ${n(mean(log.ms))} ms, langsamste ${n(top(log.ms))} ms`, `Rechnen ${n(mean(log.js))} ms, langsamste ${n(top(log.js))} ms`, `Grafikkarte ${view.gpu ? n(view.gpu) + ' ms' : 'nicht messbar'}`, `${c.width} x ${c.height}, Grafik ${set.gfx}${set.gfx === 'auto' ? ' ' + view.q : ''}`, `${i.calls} Aufrufe, ${Math.round(i.triangles / 1000)} Tsd. Dreiecke`, view.card].join('\n');
+}
+const GFX = { auto: 'Automatisch', hoch: 'Hoch', mittel: 'Mittel', niedrig: 'Niedrig' };
+function drawGfx() { document.querySelectorAll('.gfx').forEach(d => { d.innerHTML = Object.entries(GFX).map(([k, n]) => `<button data-g="${k}" aria-pressed="${set.gfx === k}">${n}</button>`).join(''); }); }
+document.querySelectorAll('.gfx').forEach(d => { d.onclick = e => { const b = e.target.closest('button'); if (!b) return; set.gfx = b.dataset.g; save(); drawGfx(); view.setQuality(set.gfx); }; });
+drawMenu(); drawGfx();
 try {
   if (!window.THREE) throw new Error('Die 3D-Bibliothek konnte nicht geladen werden. Bitte lade die Seite neu.');
-  view = new View($('c')); menu(); $('start').disabled = false; startLabel(); requestAnimationFrame(loop); const c = Raum.cleanCode(location.hash); if (c.length === 5) room(c, true);
+  view = new View($('c')); view.setQuality(set.gfx); $('soft').hidden = !view.soft; if (view.soft) $('soft').textContent = 'Dein Browser zeichnet das Spiel gerade ohne Grafikkarte, deshalb ruckelt es. Schalte in den Browser-Einstellungen unter „System“ die Grafik- oder Hardwarebeschleunigung ein und starte den Browser neu.'; menu(); $('start').disabled = false; startLabel(); requestAnimationFrame(loop); const c = Raum.cleanCode(location.hash); if (c.length === 5) room(c, true);
 } catch (e) { console.error(e); $('start').textContent = 'Geht gerade nicht'; $('err').textContent = window.THREE ? 'Dein Browser konnte die 3D-Grafik nicht starten. Aktiviere die Hardwarebeschleunigung oder probiere Chrome, Edge oder Firefox am PC.' : e.message; }
 window.__fs = { get game() { return game; }, get view() { return view; }, get match() { return match; }, get link() { return link; }, get state() { return state; }, frame, start, keys };
 }

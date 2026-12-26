@@ -8,22 +8,24 @@ const MIXD = COL.map(c => '#' + new T.Color(c).multiplyScalar(0.55).getHexString
 const INK = 0x24304f;
 const V = (x, y, z) => new T.Vector3(x, y, z), C = c => new T.Color(c);
 const dirV = DIRS.map(d => V(...d));
+const STILL = 1, MOVES = 2; // Ebenen für Schatten: unbewegte Teile werden einmal gezeichnet und behalten, bewegte jedes Bild
+const LEVELS = { hoch: [1.75, 1], mittel: [1, 1], niedrig: [0.7, 0] }; // Auflösung, Schatten
+const AUTO = [[1.75, 1], [1.4, 1], [1.2, 1], [1, 1], [0.85, 1], [0.7, 1], [0.7, 0]];
 
 class View {
   constructor(canvas) {
     this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
-    this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFSoftShadowMap;
+    this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFSoftShadowMap; this.keepShadows(); this.gpuTimer(); this.quality = 'auto'; this.q = 0;
     this.cam = new T.PerspectiveCamera(58, 1, 0.1, 400);
     const g = new T.DataTexture(new Uint8Array([120, 195, 255]), 3, 1, T.RedFormat); g.needsUpdate = true; this.grad = g;
     this.up = V(0, 1, 0); this.fwd = V(1, 0, 0); this.pitch = 0.5; this.dist = 7; this.at = V(0, 0, 0); this.time = 0; this.shake = 0;
     this.size();
   }
-  size() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  size() { this.r.setPixelRatio(Math.min(devicePixelRatio || 1, this.level()[0])); const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
 
   // ---------- Aufbau einer Partie ----------
   load(game) {
-    this.film = null; if (this.scene) this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    this.film = null; if (this.scene) { this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.ptex.dispose(); } this.flags = []; this.mats = new Map();
     this.game = game; const W = game.W, s = this.scene = new T.Scene();
     s.fog = new T.Fog(0xbfe9f7, 60, 170);
     const hemi = new T.HemisphereLight(0xffffff, 0xcfe2ff, 1.75); s.add(hemi); this.hemi = hemi;
@@ -33,7 +35,7 @@ class View {
     this.goals = W.goals.map(g => this.makeGoal(s, g)); this.block = this.goals.map(v => [v.o, v.h]); W.bases.forEach(b => this.makeBase(s, b));
     this.snails = game.snails.map(x => this.makeSnail(s, x));
     this.makeDrops(s); this.makeRain(s); this.makePalms(s, W);
-    this.rainAmt = 0; this.mode = 'orbit'; this.orbit = 0.6; this.over = 0;
+    this.rainAmt = 0; this.mode = 'orbit'; this.orbit = 0.6; this.over = 0; this.still = false; this.applyQuality();
   }
   makeSky(s) {
     const m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { d: { value: 0 }, o: { value: 0 } },
@@ -59,9 +61,17 @@ class View {
     const g = new T.CircleGeometry(188, 48); g.rotateX(-Math.PI / 2); g.translate(Sim.MID, 0, Sim.MID); this.sea = new T.Mesh(g, m); s.add(this.sea); this.seaY = Sim.EBB;
   }
   makeCity(s, W) {
+    const HOLE = `
+        bool inner=!gl_FrontFacing;
+        { // Loch in Mauern, die die Sicht auf die eigene Schnecke verdecken; dahinter sieht man die Innenwände
+          vec3 ab=uPl-cameraPosition,aw=vW-cameraPosition;float tt=dot(aw,ab)/dot(ab,ab);
+          if(inner&&(uHole<.5||tt<1.02))discard;
+          if(uHole>.5&&tt<.93&&dot(vW-uPl,uUp)>-.2){float dl=length(aw-ab*tt);float b=hh(floor(gl_FragCoord.xy/2.));if(dl<.35+min(1.,(1.-tt)*3.)*.75+b*.22)discard;}}`;
     // Jedes Feld wird nur dort feiner unterteilt, wo eine Kante gerundet ist
-    const pos = [], nor = [], ao = [], uv = [], id = [], dc = [], ax = [], idx = [], R = Sim.ROUND, o = [0, 0, 0, 0, 0, 0], q4 = [0.62, 0.76, 0.88, 1];
+    // Die Stadt liegt in Blöcken vor: Was nicht im Bild ist, fällt weg, und Nahes wird vor Fernem gezeichnet
+    const parts = new Map(), CELL = 15, R = Sim.ROUND, o = [0, 0, 0, 0, 0, 0], q4 = [0.62, 0.76, 0.88, 1];
     W.F.forEach(([x, y, z, d], f) => {
+      const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), cy = y < Sim.TOWN - 1 ? 0 : 1, key = cx + ',' + cy + ',' + cz; let P = parts.get(key); if (!P) parts.set(key, P = { at: [cx * CELL + 7, cy ? 10 : 2, cz * CELL + 7], pos: [], nor: [], ao: [], uv: [], id: [], dc: [], ax: [], idx: [], far: [] }); const { pos, nor, ao, uv, id, dc, ax } = P;
       const N = DIRS[d], tu = DIRS[TANG[d][0]], tv = DIRS[TANG[d][2]], rd = i => W.rad[f * 4 + i], k = i => W.kind[f * 4 + i];
       const lines = (lo, hi, taper) => { const l = [0]; if (lo) l.push(R * 0.25, R * 0.5, R * 0.75, R); if (taper) { if (!lo) l.push(R); l.push(0.4, 0.5, 0.6, 1 - R); } if (hi) { if (!taper) l.push(1 - R); l.push(1 - R * 0.75, 1 - R * 0.5, 1 - R * 0.25); } l.push(1); return l; };
       const u0 = k(1) && (rd(0) || rd(2)), u1 = k(0) && (rd(1) || rd(3)), v0 = k(3) && (rd(0) || rd(1)), v1 = k(2) && (rd(2) || rd(3));
@@ -69,21 +79,20 @@ class View {
       const X = lines(u0, u1, tpU), Y = lines(v0, v1, tpV), a = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([u, v]) => {
         const T1 = (p, r) => W.solid(x + N[0] + tu[0] * p + tv[0] * r, y + N[1] + tu[1] * p + tv[1] * r, z + N[2] + tu[2] * p + tv[2] * r) ? 1 : 0, e1 = T1(u, 0), e2 = T1(0, v), e3 = T1(u, v); return q4[e1 && e2 ? 0 : 3 - e1 - e2 - e3]; });
       const flip = V(...tu).cross(V(...tv)).dot(V(...N)) < 0, b0 = pos.length / 3, w = X.length;
-      for (const v of Y) for (const u of X) { W.surf(f, u - 0.5, v - 0.5, o); pos.push(o[0], o[1], o[2]); nor.push(o[3], o[4], o[5]); uv.push(u, v); id.push(f); dc.push(W.deco[f]); ax.push(d === 2 ? 1 : d === 3 ? -1 : d < 2 ? 2 : 3); ao.push((a[0] * (1 - u) + a[1] * u) * (1 - v) + (a[2] * (1 - u) + a[3] * u) * v); }
-      for (let j = 0; j < Y.length - 1; j++) for (let i = 0; i < w - 1; i++) { const p = b0 + j * w + i, t = [p, p + 1, p + w + 1, p, p + w + 1, p + w]; if (flip) idx.push(t[0], t[2], t[1], t[3], t[5], t[4]); else idx.push(...t); }
+      for (const v of Y) for (const u of X) { W.surf(f, u - 0.5, v - 0.5, o); pos.push(o[0] - P.at[0], o[1] - P.at[1], o[2] - P.at[2]); nor.push(o[3], o[4], o[5]); uv.push(u, v); id.push(f); dc.push(W.deco[f]); ax.push(d === 2 ? 1 : d === 3 ? -1 : d < 2 ? 2 : 3); ao.push((a[0] * (1 - u) + a[1] * u) * (1 - v) + (a[2] * (1 - u) + a[3] * u) * v); }
+      const coarse = l => l.map((v, i) => i).filter(i => { const e = Math.min(l[i], 1 - l[i]); return e < 1e-6 || Math.abs(e - R / 2) < 1e-6 || Math.abs(e - R) < 1e-6 || e === 0.5; }), all = l => l.map((v, i) => i);
+      for (const [idx, I, J] of [[P.idx, all(X), all(Y)], [P.far, coarse(X), coarse(Y)]]) for (let j = 0; j < J.length - 1; j++) for (let i = 0; i < I.length - 1; i++) { const p = b0 + J[j] * w, q = b0 + J[j + 1] * w, a = I[i], b = I[i + 1], t = [p + a, p + b, q + b, p + a, q + b, q + a]; if (flip) idx.push(t[0], t[2], t[1], t[3], t[5], t[4]); else idx.push(...t); }
     });
-    const g = new T.BufferGeometry(), A = (k, a, m) => g.setAttribute(k, new T.BufferAttribute(new Float32Array(a), m));
-    A('position', pos, 3); A('normal', nor, 3); A('aAo', ao, 1); A('aP', uv, 2); A('aId', id, 1); A('aDc', dc, 1); A('aAx', ax, 1); g.setIndex(idx); this.tris = idx.length / 3;
     // Farbtextur: 9x9 Messpunkte je Feld (Team, Deckung, Stärke)
     const S = Sim.S; this.per = Math.floor(1024 / S); this.th = Math.ceil(W.nF / this.per) * S; this.tdata = new Uint8Array(1024 * this.th * 4);
-    this.ptex = new T.DataTexture(this.tdata, 1024, this.th); this.ptex.needsUpdate = true;
+    this.ptex = new T.DataTexture(this.tdata, 1024, this.th); this.ptex.needsUpdate = true; this.todo = new Set();
     const U = this.U = { uT: { value: this.ptex }, uW: { value: this.per }, uHeat: { value: 0 }, uC: { value: COL.map(C) }, uPl: { value: V(0, 0, 0) }, uUp: { value: V(0, 1, 0) }, uHole: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uSea: { value: Sim.EBB } };
     const m = new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide, shadowSide: T.BackSide });
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-        attribute float aAo,aId,aDc,aAx;attribute vec2 aP;varying float vAo;varying vec2 vP;varying vec3 vW;flat varying float vId,vDc,vAx;`)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAo=aAo;vP=aP;vId=aId;vDc=aDc;vAx=aAx;vW=position;');
+        invariant gl_Position;attribute float aAo,aId,aDc,aAx;attribute vec2 aP;varying float vAo;varying vec2 vP;varying vec3 vW;flat varying float vId,vDc,vAx;`)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAo=aAo;vP=aP;vId=aId;vDc=aDc;vAx=aAx;vW=(modelMatrix*vec4(position,1.)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying float vAo;varying vec2 vP;varying vec3 vW;flat varying float vId,vDc,vAx;
         uniform sampler2D uT;uniform float uW,uHole,uTime,uWet,uHeat,uSea;uniform vec3 uC[4],uPl,uUp;
@@ -92,11 +101,7 @@ class View {
         float hh(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*4375.5);}
         float nn(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}`)
         .replace('#include <color_fragment>', `
-        bool inner=!gl_FrontFacing;
-        { // Loch in Mauern, die die Sicht auf die eigene Schnecke verdecken; dahinter sieht man die Innenwände
-          vec3 ab=uPl-cameraPosition,aw=vW-cameraPosition;float tt=dot(aw,ab)/dot(ab,ab);
-          if(inner&&(uHole<.5||tt<1.02))discard;
-          if(uHole>.5&&tt<.93&&dot(vW-uPl,uUp)>-.2){float dl=length(aw-ab*tt);float b=hh(floor(gl_FragCoord.xy/2.));if(dl<.35+min(1.,(1.-tt)*3.)*.75+b*.22)discard;}}
+${HOLE}
         vec2 wq=abs(vAx)<1.5?vW.xz:vAx<2.5?vW.zy:vW.xy;
         vec3 col=mix(vec3(.93,.955,1.),vec3(1.),n3(vW*1.7)*.6+.4);
         if(vAx>.5&&vAx<1.5){ // Steinplatten
@@ -143,21 +148,68 @@ class View {
         if(inner)col=vec3(.60,.68,.82);
         diffuseColor.rgb*=col*vAo;`);
     };
-    const mesh = this.city = new T.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; s.add(mesh);
+    // Zuerst nur die Tiefe, dann die teure Farbe allein für das, was wirklich zu sehen ist
+    const deep = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { uPl: U.uPl, uUp: U.uUp, uHole: U.uHole }, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      vertexShader: 'invariant gl_Position;varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;vec4 mvPosition=vec4(position,1.);mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;}',
+      fragmentShader: `varying vec3 vW;uniform float uHole;uniform vec3 uPl,uUp;float hh(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*4375.5);}void main(){${HOLE}
+        gl_FragColor=vec4(1.);}` });
+    m.depthWrite = false; this.tris = 0; this.city = [];
+    for (const P of parts.values()) {
+      const g = new T.BufferGeometry(), A = (k, a, n) => g.setAttribute(k, new T.BufferAttribute(new Float32Array(a), n)); A('position', P.pos, 3); A('normal', P.nor, 3); A('aAo', P.ao, 1); A('aP', P.uv, 2); A('aId', P.id, 1); A('aDc', P.dc, 1); A('aAx', P.ax, 1); g.setIndex(P.idx); this.tris += P.idx.length / 3; g.computeBoundingSphere();
+      const f = new T.BufferGeometry(); for (const k in g.attributes) f.setAttribute(k, g.attributes[k]); f.setIndex(P.far); f.boundingSphere = g.boundingSphere;
+      const mesh = new T.Mesh(g, m), pre = new T.Mesh(g, deep); mesh.position.set(...P.at); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STILL); mesh.renderOrder = -1; pre.renderOrder = -2; mesh.add(pre); s.add(mesh); this.city.push([mesh, pre, g, f]);
+    }
     for (let f = 0; f < W.nF; f++) this.put(f);
   }
-  put(f) { const g = this.film || this.game, S = Sim.S, d = this.tdata, x0 = f % this.per * S, y0 = (f / this.per | 0) * S; for (let j = 0, q = f * S * S; j < S; j++) for (let i = 0, o = ((y0 + j) * 1024 + x0) * 4; i < S; i++, q++, o += 4) { d[o] = g.own[q] + 1; d[o + 1] = g.amt[q]; d[o + 2] = g.lev[q]; d[o + 3] = 255; } }
+  put(f) { const g = this.film || this.game, S = Sim.S, d = this.tdata, x0 = f % this.per * S, y0 = (f / this.per | 0) * S; for (let j = 0, q = f * S * S; j < S; j++) for (let i = 0, o = ((y0 + j) * 1024 + x0) * 4; i < S; i++, q++, o += 4) { d[o] = g.own[q] + 1; d[o + 1] = g.amt[q]; d[o + 2] = g.lev[q]; d[o + 3] = 255; } this.todo.add(f); }
+  // Nur geänderte Felder an die Grafikkarte schicken, benachbarte zusammen
+  upload() {
+    const D = this.todo; if (!D.size) return; const r = this.r, gl = r.getContext(), tex = r.properties.get(this.ptex).__webglTexture;
+    if (!tex || this.ptex.version !== r.properties.get(this.ptex).__version) { D.clear(); this.ptex.needsUpdate = true; return; } // noch nie gezeichnet: Three.js lädt alles
+    const S = Sim.S, per = this.per, rows = new Map(); for (const f of D) { const y = f / per | 0; let a = rows.get(y); if (!a) rows.set(y, a = []); a.push(f % per); } D.clear();
+    r.state.activeTexture(); r.state.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 1024);
+    for (const [y, a] of rows) { a.sort((p, q) => p - q); for (let i = 0; i < a.length;) { let j = i; while (j + 1 < a.length && a[j + 1] - a[j] <= 3) j++; const x = a[i] * S; gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y * S, (a[j] - a[i] + 1) * S, S, gl.RGBA, gl.UNSIGNED_BYTE, this.tdata, (y * S * 1024 + x) * 4); i = j + 1; } }
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+  }
 
   // ---------- Bausteine ----------
-  toon(c, o) { return new T.MeshToonMaterial(Object.assign({ color: c, gradientMap: this.grad }, o)); }
-  ink(w = 0.035) {
-    if (!this.inks) this.inks = {}; const m = new T.MeshBasicMaterial({ color: INK, side: T.BackSide });
-    m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed=position+normalize(normal)*${w.toFixed(3)};`); }; m.customProgramCacheKey = () => 'ink' + w; return m;
+  toon(c, o) { // gleiche Farben teilen sich ein Material; mit eigenen Angaben (o) entsteht immer ein neues
+    if (o) return new T.MeshToonMaterial(Object.assign({ color: c, gradientMap: this.grad }, o));
+    const k = new T.Color(c).getHex(); let m = this.mats.get(k); if (!m) { this.mats.set(k, m = new T.MeshToonMaterial({ color: c, gradientMap: this.grad })); m.plain = true; } return m;
   }
-  add(p, geo, mat, x = 0, y = 0, z = 0, o = 0.035) { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = false; if (o) m.add(new T.Mesh(geo, this.ink(o))); p.add(m); return m; }
+  flat(c) { return this.own('flat' + c, () => new T.MeshBasicMaterial({ color: c })); }
+  own(name, make) { let m = this.mats.get(name); if (!m) this.mats.set(name, m = make()); return m; }
+  // Umriss: dieselbe Form, um w nach außen geschoben und nur von hinten sichtbar
+  ink(geo, w = 0.035) {
+    const g = new T.BufferGeometry(), p = geo.attributes.position, n = geo.attributes.normal, a = new Float32Array(p.count * 3), v = V(0, 0, 0);
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(n, i).normalize(); a[i * 3] = p.getX(i) + v.x * w; a[i * 3 + 1] = p.getY(i) + v.y * w; a[i * 3 + 2] = p.getZ(i) + v.z * w; }
+    g.setAttribute('position', new T.BufferAttribute(a, 3)); g.setAttribute('normal', n); g.setIndex(geo.index); return new T.Mesh(g, this.own('ink', () => new T.MeshBasicMaterial({ color: INK, side: T.BackSide })));
+  }
+  add(p, geo, mat, x = 0, y = 0, z = 0, o = 0.035) { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = false; if (o) m.add(this.ink(geo, o)); p.add(m); return m; }
+  // Fasst alle Teile einer Figur zusammen, die sich nicht gegeneinander bewegen. moves: Teile, die für sich beweglich bleiben
+  fuse(root, moves = []) {
+    const stop = new Set(moves), white = this.own('bunt', () => { const m = new T.MeshToonMaterial({ gradientMap: this.grad, vertexColors: true }); m.plain = true; return m; });
+    const run = top => {
+      const bins = new Map(), gone = [], next = [];
+      const walk = (o, M) => { for (const c of o.children) {
+        if (stop.has(c)) { next.push(c); continue; } c.updateMatrix(); const L = M.clone().multiply(c.matrix), m = c.material;
+        if (c.isMesh && !m.transparent && c.geometry.index !== undefined) { const mat = m.plain ? white : m, k = mat.uuid + c.castShadow; let b = bins.get(k); if (!b) bins.set(k, b = { mat, cast: c.castShadow, L: [] }); b.L.push([c.geometry, L, m]); gone.push(c); } walk(c, L); } };
+      walk(top, new T.Matrix4());
+      const G = new Set(gone); for (const c of gone) { for (const k of c.children.slice()) if (!G.has(k)) top.attach(k); c.removeFromParent(); }
+      for (const b of bins.values()) {
+        let nv = 0, ni = 0; for (const [g] of b.L) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+        const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), K = b.mat === white ? new Float32Array(nv * 3) : null, I = new Uint16Array(ni), v = V(0, 0, 0), nm = new T.Matrix3(); let o = 0, q = 0; if (nv > 65535) throw new Error('Zu viele Punkte');
+        for (const [g, L, m] of b.L) { const p = g.attributes.position, n = g.attributes.normal; nm.getNormalMatrix(L); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(L).toArray(P, (o + i) * 3); v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize().toArray(N, (o + i) * 3); if (K) m.color.toArray(K, (o + i) * 3); } const c = g.index ? g.index.count : p.count; for (let i = 0; i < c; i++) I[q++] = o + (g.index ? g.index.getX(i) : i); o += p.count; g.dispose(); }
+        const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); if (K) g.setAttribute('color', new T.BufferAttribute(K, 3)); g.setIndex(new T.BufferAttribute(I, 1)); const x = new T.Mesh(g, b.mat); x.castShadow = b.cast; top.add(x);
+      }
+      next.forEach(run);
+    };
+    run(root);
+  }
+  shade(o, layer) { o.traverse(m => { if (m.isMesh) { m.layers.disable(STILL); m.layers.disable(MOVES); m.layers.enable(layer); } }); }
   // Material, das sich von unten nach oben mit bis zu drei Farben füllt
   fillMat(y0, y1) {
-    const m = this.toon(0xffffff), u = { uB: { value: [C('#fff'), C('#fff'), C('#fff'), C('#fff'), C('#f4f8ff')] }, uS: { value: new T.Vector4() }, uR: { value: new T.Vector2(y0, y1) }, uTime: this.U.uTime };
+    const m = this.toon(0xffffff, {}), u = { uB: { value: [C('#fff'), C('#fff'), C('#fff'), C('#fff'), C('#f4f8ff')] }, uS: { value: new T.Vector4() }, uR: { value: new T.Vector2(y0, y1) }, uTime: this.U.uTime };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF=(modelMatrix*vec4(position,1.)).xyz;');
@@ -175,13 +227,13 @@ class View {
       this.add(o, new T.CylinderGeometry(1.42, 1.48, 0.7, 28), m, 0, 0.35); this.add(o, new T.SphereGeometry(1.4, 28, 14, 0, 6.2832, 0, 1.5708), m, 0, 0.7);
       this.add(o, new T.CylinderGeometry(0.13, 0.2, 0.45, 10), gray, 0, 2.25); this.add(o, new T.BoxGeometry(0.1, 0.7, 0.1), gray, 0, 2.75); this.add(o, new T.BoxGeometry(0.42, 0.1, 0.1), gray, 0, 2.85);
       this.add(o, new T.TorusGeometry(1.47, 0.13, 10, 36), this.toon(COL[g.team]), 0, 0.72).rotation.x = Math.PI / 2; // Ring und Fahne zeigen, wem die Kuppel gehört
-      const pole = this.add(o, new T.CylinderGeometry(0.05, 0.05, 2.6, 8), gray, 1.3, 1.9, 1.3, 0.02), f = new T.Mesh(new T.PlaneGeometry(1.3, 0.8, 10, 1).translate(0.68, 0, 0), this.toon(COL[g.team], { side: T.DoubleSide })); f.position.y = 0.9; pole.add(f); (this.flags = this.flags || []).push(f);
+      const pole = this.add(o, new T.CylinderGeometry(0.05, 0.05, 2.6, 8), gray, 1.3, 1.9, 1.3, 0.02), f = new T.Mesh(new T.PlaneGeometry(1.3, 0.8, 10, 1).translate(0.68, 0, 0), this.toon(COL[g.team], { side: T.DoubleSide })); f.position.y = 0.9; pole.add(f); this.flags.push(f);
     } else if (g.type === 'mill') {
       const m = v.mat = this.fillMat(g.y, g.y + 3.7); v.h = 4.6;
       this.add(o, new T.CylinderGeometry(1.12, 1.42, 2.7, 26), m, 0, 1.35); this.add(o, new T.ConeGeometry(1.35, 1.1, 26), m, 0, 3.2);
       const w = v.spin = new T.Group(), a = Math.atan2(g.x - Sim.MID, g.z - Sim.MID); const hub = new T.Group(); hub.rotation.y = a; hub.position.y = 2.6; o.add(hub); w.position.z = 1.62; hub.add(w);
       this.add(w, new T.SphereGeometry(0.2, 12, 10), gray);
-      for (let i = 0; i < 8; i++) { const b = new T.Group(); b.rotation.z = i * Math.PI / 4; w.add(b); this.add(b, new T.BoxGeometry(0.06, 1.7, 0.06), gray, 0, 0.85, 0, 0.02); const sh = new T.Shape(); sh.moveTo(0, 0.45); sh.lineTo(0, 1.65); sh.lineTo(0.62, 1.25); const f = new T.Mesh(new T.ShapeGeometry(sh), this.toon('#ffffff', { side: T.DoubleSide })); b.add(f); (v.sails = v.sails || []).push(f.material); }
+      v.sails = [0, 1].map(() => this.toon('#ffffff', { side: T.DoubleSide })); for (let i = 0; i < 8; i++) { const b = new T.Group(); b.rotation.z = i * Math.PI / 4; w.add(b); this.add(b, new T.BoxGeometry(0.06, 1.7, 0.06), gray, 0, 0.85, 0, 0.02); const sh = new T.Shape(); sh.moveTo(0, 0.45); sh.lineTo(0, 1.65); sh.lineTo(0.62, 1.25); b.add(new T.Mesh(new T.ShapeGeometry(sh), v.sails[i % 2])); }
     } else if (g.type === 'amph') {
       const m = v.mat = this.fillMat(g.y + 0.2, g.y + 3.2); v.h = 4.1;
       const pts = [[0.02, 0.15], [0.62, 0.15], [0.55, 0.35], [0.8, 0.7], [1.2, 1.3], [1.32, 1.8], [1.18, 2.3], [0.75, 2.65], [0.48, 2.85], [0.46, 3.2], [0.7, 3.35], [0.66, 3.5], [0.4, 3.45], [0.36, 3.0]];
@@ -215,21 +267,21 @@ class View {
     } else {
       const m = v.mat = this.fillMat(0.4, 1.7); v.h = 3.6; const k = v.boat = new T.Group(); k.position.y = 0.45; k.rotation.y = -g.ang + Math.PI / 2; o.add(k);
       const hull = new T.SphereGeometry(1, 24, 12, 0, 6.2832, 1.5708, 1.5708); hull.scale(2.1, 1.05, 0.95); const p = hull.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + 0.13 * p.getX(i) ** 2); hull.computeVertexNormals();
-      const hm = this.add(k, hull, m, 0, 0.75, 0, 0); m.side = T.DoubleSide; const rim = new T.Mesh(hull, this.ink(0.05)); hm.add(rim);
+      const hm = this.add(k, hull, m, 0, 0.75, 0, 0); m.side = T.DoubleSide; hm.add(this.ink(hull, 0.05));
       this.add(k, new T.CylinderGeometry(0.06, 0.08, 2.4, 8), gray, 0.2, 1.7); const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(0, 1.75); sh.quadraticCurveTo(0.85, 0.9, 1.35, 0); const sail = new T.Mesh(new T.ShapeGeometry(sh), this.toon('#ffffff', { side: T.DoubleSide })); sail.position.set(0.28, 1.05, 0); sail.castShadow = true; k.add(sail); v.sails = [sail.material];
     }
-    return v;
+    this.fuse(o, [v.spin, v.boat, v.bomb, v.beam, ...this.flags]); this.shade(o, v.boat || v.bomb ? MOVES : STILL); if (v.spin) this.shade(v.spin, MOVES); return v;
   }
   makeBase(s, b) {
-    const o = new T.Group(); o.position.set(b.x, b.y, b.z); s.add(o); this.block.push([o, 2]); const c = this.toon(COL[b.team]), w = this.toon('#ffffff');
+    const o = new T.Group(); o.position.set(b.x, b.y, b.z); s.add(o); this.block.push([o, 2]); const c = this.toon(COL[b.team]), w = this.toon('#ffffff', { side: T.DoubleSide });
     // Farbeimer, der überläuft
-    this.add(o, new T.CylinderGeometry(0.85, 0.68, 1.25, 26, 1, true), Object.assign(w, { side: T.DoubleSide }), 0, 0.62); this.add(o, new T.CylinderGeometry(0.8, 0.8, 0.1, 24), c, 0, 1.18, 0, 0);
+    this.add(o, new T.CylinderGeometry(0.85, 0.68, 1.25, 26, 1, true), w, 0, 0.62); this.add(o, new T.CylinderGeometry(0.8, 0.8, 0.1, 24), c, 0, 1.18, 0, 0);
     this.add(o, new T.TorusGeometry(0.85, 0.07, 8, 26), this.toon('#9fb0cc'), 0, 1.25, 0, 0.02).rotation.x = Math.PI / 2;
     for (let i = 0; i < 6; i++) { const a = i * 1.05 + b.team, h = 0.35 + (i * 37 % 5) * 0.11; this.add(o, new T.CapsuleGeometry(0.13, h, 4, 10), c, Math.cos(a) * 0.86, 1.2 - h / 2, Math.sin(a) * 0.86, 0); }
-    const flag = this.add(o, new T.CylinderGeometry(0.05, 0.05, 3.6, 8), this.toon('#9fb0cc'), 0, 1.8, 0, 0.02); const g = new T.PlaneGeometry(1.5, 0.9, 10, 1); g.translate(0.78, 0, 0); const f = new T.Mesh(g, this.toon(COL[b.team], { side: T.DoubleSide })); f.position.y = 1.35; flag.add(f); (this.flags = this.flags || []).push(f);
+    const flag = this.add(o, new T.CylinderGeometry(0.05, 0.05, 3.6, 8), this.toon('#9fb0cc'), 0, 1.8, 0, 0.02); const g = new T.PlaneGeometry(1.5, 0.9, 10, 1); g.translate(0.78, 0, 0); const f = new T.Mesh(g, this.toon(COL[b.team], { side: T.DoubleSide })); f.position.y = 1.35; flag.add(f); this.flags.push(f); this.fuse(o, this.flags); this.shade(o, STILL);
   }
   makePalms(s, W) { // Zypressen am Kai, nur Zierde auf dem Wasser-Rand
-    const rocks = this.toon('#e8eef8'); for (let i = 0; i < 26; i++) { const a = i * 2.399, r = 30 * Sim.K + (i * 53 % 34); const g = new T.DodecahedronGeometry(0.7 + (i * 31 % 10) / 8, 0); const m = this.add(s, g, rocks, Sim.MID + Math.cos(a) * r, 0.4, Sim.MID + Math.sin(a) * r, 0.05); m.scale.y = 0.6; m.rotation.y = i; m.castShadow = false; }
+    const all = new T.Group(), rocks = this.toon('#e8eef8'); s.add(all); for (let i = 0; i < 26; i++) { const a = i * 2.399, r = 30 * Sim.K + (i * 53 % 34); const g = new T.DodecahedronGeometry(0.7 + (i * 31 % 10) / 8, 0); const m = this.add(all, g, rocks, Sim.MID + Math.cos(a) * r, 0.4, Sim.MID + Math.sin(a) * r, 0.05); m.scale.y = 0.6; m.rotation.y = i; m.castShadow = false; } this.fuse(all);
   }
   makeSnail(s, sn) {
     const R = ROLES[sn.role], root = new T.Group(), body = new T.Group(); root.add(body); s.add(root); const c = this.toon(COL[sn.team]), light = this.toon(C(COL[sn.team]).lerp(C('#fff'), 0.55)), dark = this.toon(C(COL[sn.team]).multiplyScalar(0.55));
@@ -243,26 +295,26 @@ class View {
     for (const sx of [-1, 1]) { const cu = new T.CatmullRomCurve3(spiral.map(([y, z]) => V(sx * 0.82 * Math.sqrt(Math.max(0.0, 0.205 - y * y - z * z)), y, z))); const m = new T.Mesh(new T.TubeGeometry(cu, 90, 0.035, 6), dark); shell.add(m); }
     const eyes = []; for (const sx of [-1, 1]) {
       const st = new T.Group(); st.position.set(sx * 0.13, 0.3, 0.5); st.rotation.set(0.28, 0, -sx * 0.22); body.add(st); this.add(st, new T.CylinderGeometry(0.045, 0.06, 0.42, 8), light, 0, 0.2);
-      const e = this.add(st, new T.SphereGeometry(0.135, 14, 12), this.toon('#ffffff'), 0, 0.46); const pu = new T.Mesh(new T.SphereGeometry(0.075, 10, 8), new T.MeshBasicMaterial({ color: 0x141a2e })); pu.position.set(-sx * 0.02, 0.02, 0.088); e.add(pu); const hl = new T.Mesh(new T.SphereGeometry(0.024, 6, 6), new T.MeshBasicMaterial({ color: 0xffffff })); hl.position.set(0.025, 0.045, 0.15); e.add(hl); eyes.push([st, e]);
+      const e = this.add(st, new T.SphereGeometry(0.135, 14, 12), this.toon('#ffffff'), 0, 0.46); const pu = new T.Mesh(new T.SphereGeometry(0.075, 10, 8), this.flat(0x141a2e)); pu.position.set(-sx * 0.02, 0.02, 0.088); e.add(pu); const hl = new T.Mesh(new T.SphereGeometry(0.024, 6, 6), this.flat(0xffffff)); hl.position.set(0.025, 0.045, 0.15); e.add(hl); eyes.push([st, e]);
     }
     // Lächeln, auf die Körperform projiziert
     const ray = new T.Raycaster(), pts = []; foot.updateMatrixWorld(true); for (let i = -4; i <= 4; i++) { const x = i * 0.024; ray.set(V(x, 0.2 + 5 * x * x, 3), V(0, 0, -1)); const hit = ray.intersectObject(foot, false)[0]; if (hit) pts.push(hit.point.setZ(hit.point.z + 0.004)); }
-    if (pts.length > 2) body.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 16, 0.015, 6), new T.MeshBasicMaterial({ color: INK })));
+    if (pts.length > 2) body.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 16, 0.015, 6), this.flat(INK)));
     // Erkennungszeichen der Rollen
     if (sn.role === 'tank') { this.add(shell, new T.CylinderGeometry(0.2, 0.17, 0.26, 14), this.toon('#ffffff'), 0, 0.5, 0); this.add(shell, new T.CylinderGeometry(0.175, 0.175, 0.05, 14), c, 0, 0.63, 0, 0); }
     if (sn.role === 'scout') { const b = this.add(shell, new T.ConeGeometry(0.13, 0.5, 10), this.toon('#ffffff'), 0, 0.12, -0.56); b.rotation.x = -1.9; const b2 = this.add(body, new T.TorusGeometry(0.21, 0.05, 8, 18), this.toon('#ffffff'), 0, 0.34, 0.42); b2.rotation.x = 1.2; }
     if (sn.role === 'mason') { const r = new T.Group(); r.position.set(0, 0.18, -0.68); body.add(r); const k = this.add(r, new T.CylinderGeometry(0.13, 0.13, 0.72, 14), this.toon('#ffffff')); k.rotation.z = Math.PI / 2; }
-    root.scale.setScalar(R.size * 1.12);
+    this.fuse(root, [body, foot, shell, ...eyes.flat()]); this.shade(root, MOVES); root.scale.setScalar(R.size * 1.12);
     if (sn === this.game.human) { const ring = new T.Mesh(new T.RingGeometry(0.72, 0.8, 32), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: T.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; root.add(ring); }
     const gull = this.makeGull(s); return { sn, root, body, gull, shell, eyes, foot, up: V(0, 1, 0), pos: V(...sn.p), q: new T.Quaternion(), ph: sn.id * 1.7 };
   }
   // Schnecke neu aufbauen, wenn Rolle oder eigene Schnecke wechselt
-  redo(sn) { const i = this.game.snails.indexOf(sn), v = this.snails[i]; this.scene.remove(v.root, v.gull.o); for (const x of [v.root, v.gull.o]) x.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.snails[i] = this.makeSnail(this.scene, sn); }
+  redo(sn) { const i = this.game.snails.indexOf(sn), v = this.snails[i]; this.scene.remove(v.root, v.gull.o); for (const x of [v.root, v.gull.o]) x.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.snails[i] = this.makeSnail(this.scene, sn); }
   makeGull(s) {
     const o = new T.Group(), w = this.toon('#ffffff'), g = this.toon('#8fa3bf'), wings = []; o.visible = false; s.add(o); const b = this.add(o, new T.SphereGeometry(0.42, 18, 12), w); b.scale.set(0.8, 0.75, 1.5);
     this.add(o, new T.SphereGeometry(0.27, 16, 12), w, 0, 0.28, 0.66); this.add(o, new T.ConeGeometry(0.09, 0.4, 8), this.toon('#ffab1f'), 0, 0.24, 1.02).rotation.x = Math.PI / 2; this.add(o, new T.ConeGeometry(0.28, 0.6, 4), g, 0, 0.05, -0.82).rotation.x = -Math.PI / 2;
-    for (const k of [-1, 1]) { const e = new T.Mesh(new T.SphereGeometry(0.05, 8, 6), new T.MeshBasicMaterial({ color: 0x141a2e })); e.position.set(k * 0.17, 0.36, 0.82); o.add(e); const h = new T.Group(); h.position.set(k * 0.24, 0.14, 0.05); o.add(h); const p = this.add(h, new T.SphereGeometry(0.5, 14, 8), w, k * 0.75, 0); p.scale.set(1.7, 0.12, 0.62); const t = this.add(h, new T.SphereGeometry(0.24, 10, 8), g, k * 1.6, 0, -0.04); t.scale.set(1.4, 0.2, 0.7); wings.push([h, k]); this.add(o, new T.CylinderGeometry(0.03, 0.03, 0.4, 6), this.toon('#ffab1f'), k * 0.13, -0.42, 0, 0.015); }
-    o.scale.setScalar(1.15); return { o, wings };
+    for (const k of [-1, 1]) { const e = new T.Mesh(new T.SphereGeometry(0.05, 8, 6), this.flat(0x141a2e)); e.position.set(k * 0.17, 0.36, 0.82); o.add(e); const h = new T.Group(); h.position.set(k * 0.24, 0.14, 0.05); o.add(h); const p = this.add(h, new T.SphereGeometry(0.5, 14, 8), w, k * 0.75, 0); p.scale.set(1.7, 0.12, 0.62); const t = this.add(h, new T.SphereGeometry(0.24, 10, 8), g, k * 1.6, 0, -0.04); t.scale.set(1.4, 0.2, 0.7); wings.push([h, k]); this.add(o, new T.CylinderGeometry(0.03, 0.03, 0.4, 6), this.toon('#ffab1f'), k * 0.13, -0.42, 0, 0.015); }
+    this.fuse(o, wings.map(w => w[0])); this.shade(o, MOVES); o.scale.setScalar(1.15); return { o, wings };
   }
   // Weggespült: hinaus aufs Meer treiben, von der Möwe gepackt werden, über der Basis fallen
   flight(v, dt, t) {
@@ -285,9 +337,9 @@ class View {
   }
 
   // ---------- Zeitraffer ----------
-  startFilm(p) { this.film = p; p.owner = this.goals.map(() => -1); p.kind = 'calm'; this.mode = 'film'; for (let f = 0; f < this.game.W.nF; f++) this.put(f); this.ptex.needsUpdate = true; }
-  showFilm(to) { const p = this.film, d = new Set(), s = p.seek(to, f => d.add(f)); for (const f of d) this.put(f); if (d.size) this.ptex.needsUpdate = true; if (s) { p.pi = s.pi; p.owner = s.own; p.kind = Sim.PHASES[s.pi] ? Sim.PHASES[s.pi].kind : 'calm'; } return s; }
-  stopFilm() { if (!this.film) return; this.film = null; for (let f = 0; f < this.game.W.nF; f++) this.put(f); this.ptex.needsUpdate = true; }
+  startFilm(p) { this.film = p; p.owner = this.goals.map(() => -1); p.kind = 'calm'; this.mode = 'film'; for (let f = 0; f < this.game.W.nF; f++) this.put(f); }
+  showFilm(to) { const p = this.film, d = new Set(), s = p.seek(to, f => d.add(f)); for (const f of d) this.put(f); if (s) { p.pi = s.pi; p.owner = s.own; p.kind = Sim.PHASES[s.pi] ? Sim.PHASES[s.pi].kind : 'calm'; } return s; }
+  stopFilm() { if (!this.film) return; this.film = null; for (let f = 0; f < this.game.W.nF; f++) this.put(f); }
 
   // ---------- Kamera ----------
   look(dx, dy) { this.fwd.applyAxisAngle(this.up, -dx); this.pitch = Math.max(-0.05, Math.min(1.35, this.pitch + dy)); this.lookT = 1.6; }
@@ -296,7 +348,12 @@ class View {
     if (!f && !r) return null; const right = this.fwd.clone().cross(this.up), w = this.fwd.clone().multiplyScalar(f).addScaledVector(right, r).normalize();
     w.applyQuaternion(new T.Quaternion().setFromUnitVectors(this.up, dirV[this.game.W.dir[this.game.human.face]])); return [w.x, w.y, w.z];
   }
-  ground(s) { const W = this.game.W, [u, v] = W.uv(s.face, s.p), o = W.surf(s.face, u, v, this.o6 = this.o6 || [0, 0, 0, 0, 0, 0]); return [V(o[0], o[1], o[2]), V(o[3], o[4], o[5])]; }
+  // Boden unter der Schnecke. Die Regeln rechnen in festen Schritten; dazwischen wird die Lage gemischt, sonst ruckelt es
+  ground(s) {
+    const a = this.under(s.face, s.p), k = this.mix, l = s.last; if (!(k < 1) || !l || !(Math.abs(l[1] - s.p[0]) + Math.abs(l[2] - s.p[1]) + Math.abs(l[3] - s.p[2]) < 0.6)) return a;
+    const b = this.under(l[0], [l[1], l[2], l[3]]); a[0].lerpVectors(b[0], a[0], k); a[1].lerpVectors(b[1], a[1], k).normalize(); return a;
+  }
+  under(face, p) { const W = this.game.W, [u, v] = W.uv(face, p), o = W.surf(face, u, v, this.o6 = this.o6 || [0, 0, 0, 0, 0, 0]); return [V(o[0], o[1], o[2]), V(o[3], o[4], o[5])]; }
   follow(dt, snap) {
     const h = this.game.human, [hp, n] = this.ground(h), q = new T.Quaternion().setFromUnitVectors(this.up, n), k = snap ? 1 : 1 - Math.exp(-4.5 * dt);
     const st = new T.Quaternion().slerp(q, k); this.up.applyQuaternion(st).normalize(); this.fwd.applyQuaternion(st); this.fwd.addScaledVector(this.up, -this.fwd.dot(this.up)).normalize();
@@ -317,7 +374,7 @@ class View {
     if (g.over) g.animate(dt);
     const sy = this.film ? (Sim.PHASES[this.film.pi] && Sim.PHASES[this.film.pi].tide ? Sim.FLOOD : Sim.EBB) : g.over ? Sim.EBB : g.sea; this.seaY += (sy - this.seaY) * (1 - Math.exp(-(this.film ? 3 : 5) * dt)); this.sea.position.y = this.seaY + 0.03 * Math.sin(t * 1.1); U.uSea.value = this.seaY; this.seaMat.uniforms.sh.value = Sim.SHORE + (Sim.LAND - Sim.SHORE) * Math.min(1, Math.max(0, (this.seaY - 0.8) / 0.4));
     const fk = this.film && this.film.kind; // Wetter im Zeitraffer
-    if (this.film) g.dirty.clear(); else if (g.dirty.size) { for (const f of g.dirty) this.put(f); g.dirty.clear(); this.ptex.needsUpdate = true; }
+    if (this.film) g.dirty.clear(); else if (g.dirty.size) { for (const f of g.dirty) this.put(f); g.dirty.clear(); }
     const wet = fk ? (fk === 'rain' ? 1 : 0) : !g.over && g.phase.kind === 'rain' ? 1 : !g.over && g.phase.id === 'light' ? 0.45 : 0; const al = g.alarm, pre = al ? Math.min(1, Math.max(0, 1 - g.left / Sim.WARN) * 1.6) : 0, ease = 1 - Math.exp(-1.5 * dt); this.pRain = (this.pRain || 0) + ((al && al.kind === 'rain' ? pre : 0) - (this.pRain || 0)) * ease; this.pHeat = (this.pHeat || 0) + ((al && al.kind === 'heat' ? pre : 0) - (this.pHeat || 0)) * ease; // Wolken ziehen auf oder das Licht wird glühend
     this.rainAmt += (wet - this.rainAmt) * (1 - Math.exp(-1.6 * dt)); const ra = Math.max(this.rainAmt, this.pRain * 0.75);
     this.skyMat.uniforms.d.value = this.seaMat.uniforms.d.value = ra; this.sun.intensity = 2.1 - 1.3 * ra; this.hemi.intensity = 1.75 - 0.25 * ra; U.uWet.value = Math.max(0, this.rainAmt - 0.45); this.scene.fog.color.set('#bfe9f7').lerp(C('#75879b'), ra);
@@ -332,7 +389,7 @@ class View {
     const cp = this.cam.position, hides = (p, h, r) => { if (this.mode !== 'play') return false; for (let i = 0; i < 9; i++) { const k = i * 0.09, x = cp.x + (this.at.x - cp.x) * k - p.x, y = cp.y + (this.at.y - cp.y) * k - p.y, z = cp.z + (this.at.z - cp.z) * k - p.z; if (y > -r && y < h && x * x + z * z < r * r) return true; } return false; };
     for (const [o, h] of this.block) o.visible = !hides(o.position, h, 1.75); for (const v of this.goals) if (v.bomb && (v.face < 0 || this.film)) v.o.visible = false;
     for (const v of this.snails) v.root.visible = this.mode !== 'film' && (v.sn === g.human || !hides(v.root.position, 0.7, 0.7));
-    (this.flags || []).forEach(f => { const p = f.geometry.attributes.position; if (!p) return; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 3 - t * 5) * 0.12 * p.getX(i)); p.needsUpdate = true; });
+    this.flags.forEach(f => { const p = f.geometry.attributes.position; if (!p) return; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 3 - t * 5) * 0.12 * p.getX(i)); p.needsUpdate = true; });
     const m = new T.Matrix4(), q0 = new T.Quaternion(); this.drops.forEach((d, i) => { if (d.l > 0) { d.l -= dt; d.v.y -= 9 * dt; d.p.addScaledVector(d.v, dt); } const s = d.l > 0 ? d.s * Math.min(1, d.l * 3) : 0; m.compose(d.p, q0, V(s, s, s)); this.dMesh.setMatrixAt(i, m); }); this.dMesh.instanceMatrix.needsUpdate = true;
     const raining = fk ? fk === 'rain' : !g.over && g.phase.kind === 'rain'; this.rain.visible = raining;
     if (raining) { const a = this.rain.geometry.attributes.position, c = this.mode === 'play' ? this.at : V(Sim.MID, 11, Sim.MID); this.rp.forEach((p, i) => { p[1] -= 26 * dt; if (p[1] < 0) p[1] += 24; const x = c.x + p[0], y = c.y - 8 + p[1], z = c.z + p[2]; a.setXYZ(i * 2, x, y, z); a.setXYZ(i * 2 + 1, x + 0.05, y + 0.75, z); }); a.needsUpdate = true; }
@@ -371,9 +428,41 @@ class View {
     if (v.beam) { const on = v.beam.visible = !!((g.done && ph !== 'over') || (G.over && own >= 0) || (G.lightOk && ph !== 'final')); v.lamp.material.color.set(on ? '#ffe45c' : '#dfe9f5'); v.beam.rotation.y = t * 0.8; }
     v.bounce = Math.max(0, v.bounce - dt * 1.4); const b = Math.sin(v.bounce * 14) * v.bounce * 0.12; v.o.scale.set(1 - b, 1 + b * 1.6, 1 - b);
   }
-  // langsame Grafik: schrittweise weniger Details
-  tuneSpeed(ms) { this.ms = (this.ms || 16) * 0.97 + ms * 0.03; this.q = this.q || 0; if (this.ms > 30 && this.q < 3 && this.time > 3) { this.q++; this.ms = 18; if (this.q < 3) this.r.setPixelRatio(this.q === 1 ? 1 : 0.7); else this.sun.castShadow = false; this.size(); } }
-  render() { this.r.render(this.scene, this.cam); }
+  // ---------- Grafikstufe ----------
+  level() { return LEVELS[this.quality] || AUTO[Math.min(this.q, AUTO.length - 1)]; }
+  setQuality(k) { this.quality = LEVELS[k] ? k : 'auto'; this.q = 0; this.try = null; this.applyQuality(); }
+  applyQuality() { const on = !!this.level()[1]; if (this.sun && this.sun.castShadow !== on) { this.sun.castShadow = on; this.still = false; } this.size(); }
+  // Automatik: läuft das Spiel nicht flüssig, sinkt die Auflösung in kleinen Schritten. Hilft das nicht, liegt es nicht an der Grafikkarte, und alles bleibt scharf
+  tuneSpeed(ms) {
+    this.ms = (this.ms || 16) * 0.96 + ms * 0.04; if (this.quality !== 'auto' || this.time < 3 || (this.wait = (this.wait || 0) - ms) > 0) return; const slow = this.ms > 20.5, t = this.try;
+    if (t && this.ms > t.ms * 0.93 && ++t.n >= 2) { this.q = t.q; this.try = null; this.wait = 3e5; this.applyQuality(); return; }
+    if (t && this.ms <= t.ms * 0.93) this.try = null;
+    if (!slow || this.q >= AUTO.length - 1 || (this.gpu > 0 && this.gpu < 9)) { if (!slow) this.try = null; return; }
+    const px = Math.min(devicePixelRatio || 1, this.level()[0]), q = this.q; do this.q++; while (this.q < AUTO.length - 1 && Math.min(devicePixelRatio || 1, this.level()[0]) >= px && this.level()[1]); // Stufen überspringen, die an diesem Bildschirm nichts ändern
+    if (!this.try) this.try = { q, ms: this.ms, n: 0 }; this.wait = 2500; this.applyQuality();
+  }
+  // Schatten: Häuser und feste Ziele werden einmal gezeichnet und aufgehoben, jedes Bild kommen nur Schnecken, Boote und Flügel dazu
+  keepShadows() {
+    const r = this.r, sm = r.shadowMap, draw = sm.render, clear = r.clear, gl = r.getContext(), eye = new T.Camera(); sm.autoUpdate = false; let kept = null;
+    r.domElement.addEventListener('webglcontextrestored', () => { kept = null; this.still = false; });
+    sm.render = (lights, scene) => {
+      if (!lights.length) return; const L = lights[0].shadow, fb = t => r.properties.get(t).__webglFramebuffer, pass = layer => { eye.layers.set(layer); sm.needsUpdate = true; draw.call(sm, lights, scene, eye); };
+      const copy = (from, to) => { const w = L.mapSize.x, h = L.mapSize.y; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST); };
+      if (!this.still || !kept) {
+        const hid = this.block.filter(([o]) => !o.visible && !this.goals.some(v => v.o === o && v.bomb)); hid.forEach(([o]) => { o.visible = true; }); pass(STILL); hid.forEach(([o]) => { o.visible = false; });
+        if (!kept) { kept = new T.WebGLRenderTarget(L.mapSize.x, L.mapSize.y); } const old = r.getRenderTarget(); r.setRenderTarget(kept); const to = fb(kept); copy(fb(L.map), to); gl.bindFramebuffer(gl.FRAMEBUFFER, to); r.setRenderTarget(old); this.still = true;
+      }
+      r.clear = () => { const to = fb(L.map); copy(fb(kept), to); gl.bindFramebuffer(gl.FRAMEBUFFER, to); }; try { pass(MOVES); } finally { r.clear = clear; }
+    };
+  }
+  // Rechenzeit der Grafikkarte, falls der Browser sie verrät
+  gpuTimer() { const gl = this.r.getContext(); this.tx = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.tq = []; this.gpu = 0; const x = gl.getExtension('WEBGL_debug_renderer_info'); this.card = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); this.soft = /swiftshader|basic render|llvmpipe|softpipe/i.test(this.card); }
+  render() {
+    this.upload(); for (const [m, p, g, f] of this.city) m.geometry = p.geometry = m.position.distanceTo(this.cam.position) > 32 ? f : g; // ferne Rundungen mit weniger Dreiecken
+    const x = this.tx, gl = this.r.getContext(), q = x && this.tq.length < 4 && (this.fn = (this.fn || 0) + 1) % 4 === 0 ? gl.createQuery() : null;
+    while (this.tq.length && gl.getQueryParameter(this.tq[0], gl.QUERY_RESULT_AVAILABLE)) { const o = this.tq.shift(); if (!gl.getParameter(x.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(o, gl.QUERY_RESULT) / 1e6; this.gpu = this.gpu ? this.gpu * 0.85 + ms * 0.15 : ms; } gl.deleteQuery(o); }
+    if (q) gl.beginQuery(x.TIME_ELAPSED_EXT, q); this.r.render(this.scene, this.cam); if (q) { gl.endQuery(x.TIME_ELAPSED_EXT); this.tq.push(q); }
+  }
   // Bildschirmposition für die Wegweiser
   screen(x, y, z) { const p = V(x, y, z), c = p.clone().applyMatrix4(this.cam.matrixWorldInverse), b = c.z > 0; p.project(this.cam); if (b) { p.x *= -1; p.y *= -1; const l = Math.max(Math.abs(p.x), Math.abs(p.y), 0.01); p.x /= l / 2; p.y /= l / 2; } return [p.x, p.y, b]; }
 }

@@ -270,7 +270,7 @@ class Game {
     this.area = new Float32Array(n * NT); this.tot = new Float32Array(n); this.lvl = new Float32Array(n); this.link = new Uint8Array(n * 4); this.thru = new Uint16Array(n * NT); this.lab = new Uint8Array(SS); this.stk = new Uint8Array(SS * 5); this.dirty = new Set(); this.fresh = new Set(); this.bursts = []; this.chg = new Float64Array((n >> 5) + 1).fill(-9); this.net = null; this.quiet = false; this.o6 = [0, 0, 0, 0, 0, 0]; this.bf = new Int32Array(64);
     this.count = ALL.map(() => 0); this.score = ALL.map(() => 0); this.events = []; this.t = 0; this.over = false;
     this.conn = ALL.map(() => new Uint8Array(n)); this.connT = 0;
-    this.connE = ALL.map(() => new Uint8Array(n * 4)); this.G = new Float32Array(n * 4 + 4); this.prev = new Int32Array(n * 4 + 4); this.seen = new Int32Array(n * 4 + 4); this.stamp = 0;
+    this.connE = ALL.map(() => new Uint8Array(n * 4)); this.G = new Float32Array(n * 4 + 4); this.prev = new Int32Array(n * 4 + 4); this.seen = new Int32Array(n * 4 + 4); this.stamp = 0; this.hf = new Int32Array(4096); this.hc = new Float64Array(4096);
     this.stats = { stuck: 0, rescue: 0, port: 0, coop: 0, washed: 0, cut: 0 };
     for (const b of W.bases) for (const f of b.faces) for (let i = 0; i < SS; i++) { const q = f * SS + i, x = W.sp[q * 3], z = W.sp[q * 3 + 2], d = Math.hypot(x - b.x, z - b.z) + (noise3(x * 1.7, 0, z * 1.7) - 0.5) * 0.5; this.own[q] = b.team; this.lev[q] = 3; this.amt[q] = Math.max(0, Math.min(255, (2.62 - d) * 1600 + 128)); this.fresh.add(f); this.dirty.add(f); }
     this.relink();
@@ -533,6 +533,7 @@ class Game {
   }
 
   // ---------- Schritt ----------
+  mark() { for (const s of this.snails) { const l = s.last || (s.last = [0, 0, 0, 0]); l[0] = s.face; l[1] = s.p[0]; l[2] = s.p[1]; l[3] = s.p[2]; } } // Lage vor dem Schritt, damit das Bild dazwischen mischen kann
   step(dt) {
     if (this.over) return;
     this.t += dt; if (this.phase.id !== 'final') this.left -= dt; // das Finale hat keine Uhr
@@ -620,32 +621,45 @@ class Game {
 
   // ---------- Computergegner und Mitspieler ----------
   // Günstigster Weg über alle Flächen; lam = wie teuer Farbe gegenüber Zeit ist
+  // Ist der Ort bekannt (Feld oder Basis), sucht sie zuerst in dessen Richtung, statt die ganze Insel abzusuchen
   plan(s, target, lam) {
-    const dry = this.level > 1 || (this.tideIn < 22 && !W0l(this, s)), W = this.W, G = this.G, prev = this.prev, seen = this.seen, st = ++this.stamp, hf = [], hc = [], t = s.team, m0 = this.patch(s), S0 = W.nF * 4;
-    const push = (f, c) => { let i = hf.length; hf.push(f); hc.push(c); while (i) { const q = i - 1 >> 1; if (hc[q] <= c) break; hf[i] = hf[q]; hc[i] = hc[q]; i = q; } hf[i] = f; hc[i] = c; };
-    const pop = () => { const f = hf[0], c = hc[0], lf = hf.pop(), lc = hc.pop(), n = hf.length; if (n) { let i = 0; for (;;) { let j = 2 * i + 1; if (j >= n) break; if (j + 1 < n && hc[j + 1] < hc[j]) j++; if (hc[j] >= lc) break; hf[i] = hf[j]; hc[i] = hc[j]; i = j; } hf[i] = lf; hc[i] = lc; } return [f, c]; };
-    G[S0] = 0; seen[S0] = st; prev[S0] = -1; push(S0, 0); let end = -1; const face = e => e === S0 ? s.face : e >> 2;
+    const dry = this.level > 1 || (this.tideIn < 22 && !W0l(this, s)), W = this.W, G = this.G, prev = this.prev, seen = this.seen, st = ++this.stamp, t = s.team, m0 = this.patch(s), S0 = W.nF * 4;
+    // Läuft oft und lange: alles, was sich unterwegs nicht ändert, vorab holen und den Haufen in festen Feldern halten
+    const nb = W.nb, walk = W.walk, base = W.base, low = W.low, kind = W.kind, rev = W.rev, area = this.area, tot = this.tot, lvl = this.lvl, link = this.link, thru = this.thru, over = this.R.over, heat = this.heat, ro = ROLES[s.role], wid = ro.wid, s0 = s.face, num = typeof target === 'number', home = target === 'home', C = W.c, B = W.bases[t], aim = num || home, ax = num ? C[target * 3] : B.x, ay = num ? C[target * 3 + 1] : B.y, az = num ? C[target * 3 + 2] : B.z, near = home ? 4 : 0;
+    // Restkosten, die mindestens noch anfallen: 0,8 je Feld geradeaus, 0,592 je Feld im Zickzack
+    const rest = f => { if (!aim) return 0; const x = Math.abs(C[f * 3] - ax), y = Math.abs(C[f * 3 + 1] - ay), z = Math.abs(C[f * 3 + 2] - az), M = Math.max(x, y, z), R = x + y + z - M; return Math.max(0, (M > R ? 0.8 * M + 0.384 * R : 0.592 * (M + R)) - 0.8 * near); };
+    let hf = this.hf, hc = this.hc, hn = 0;
+    const push = (f, c) => { if (hn === hf.length) { const a = new Int32Array(hn * 2), b = new Float64Array(hn * 2); a.set(hf); b.set(hc); this.hf = hf = a; this.hc = hc = b; } let i = hn++; while (i) { const q = i - 1 >> 1; if (hc[q] <= c) break; hf[i] = hf[q]; hc[i] = hc[q]; i = q; } hf[i] = f; hc[i] = c; };
+    G[S0] = 0; seen[S0] = st; prev[S0] = -1; push(S0, rest(s0)); let end = -1; const face = e => e === S0 ? s0 : e >> 2;
+    const dear = (sum, n) => over[Math.max(1, Math.min(3, Math.round(sum / n)))];
     // Kosten von Zustand e über Kante k: gratis, wenn der eigene Fleck beide Kanten verbindet
-    const step = (e, k) => { const f = face(e), g = W.nb[f * 4 + k]; let c = this.cost(s, f, k, g); const ok = W.base[f] === t || (e === S0 ? m0 >> k & 1 : this.thru[f * NT + t] >> ((e & 3) * 4 + k) & 1);
-      if (!ok) { const a = this.area[f * NT + t], fo = this.tot[f] - a, link = this.link[f * 4 + k] >> t & 1; if (link || a > 0.05) c += this.heat ? 1e6 : fo > 0.08 ? 0.5 * ROLES[s.role].wid * this.R.over[Math.max(1, Math.min(3, Math.round(this.lvl[f] / (a + fo))))] : 0.35; } return c; };
-    while (hf.length) {
-      const [e, c] = pop(); if (c > G[e] + 1e-4) continue; const f = face(e);
-      if (typeof target === 'number' ? f === target : target(f)) { end = e; break; }
+    const step = (e, k) => {
+      const f = face(e), g = nb[f * 4 + k], own = link[f * 4 + k] >> t & 1; let c = 0;
+      if (base[g] !== t && !own) { // wie cost()
+        if (heat) c = 1e6; else { const a = area[g * NT + t], fo = tot[g] - a, wh = Math.max(0, 0.9 - a - fo) * wid * ro.lev; c = fo < 0.1 ? wh : wh + Math.min(0.85, fo) * wid * dear(lvl[g], a + fo); }
+      }
+      if (!(base[f] === t || (e === S0 ? m0 >> k & 1 : thru[f * NT + t] >> ((e & 3) * 4 + k) & 1))) { const a = area[f * NT + t], fo = tot[f] - a; if (own || a > 0.05) c += heat ? 1e6 : fo > 0.08 ? 0.5 * wid * dear(lvl[f], a + fo) : 0.35; }
+      return c;
+    };
+    while (hn) {
+      const e = hf[0], c = hc[0]; if (--hn) { const lf = hf[hn], lc = hc[hn]; let i = 0; for (;;) { let j = 2 * i + 1; if (j >= hn) break; if (j + 1 < hn && hc[j + 1] < hc[j]) j++; if (hc[j] >= lc) break; hf[i] = hf[j]; hc[i] = hc[j]; i = j; } hf[i] = lf; hc[i] = lc; }
+      const f = face(e), far = rest(f), sofar = G[e]; if (c > sofar + far + 1e-4) continue;
+      if (num ? f === target : home ? base[f] === t : target(f)) { end = e; break; }
       for (let k = 0; k < 4; k++) {
-        if (e !== S0 && k === (e & 3)) continue; const g = W.nb[f * 4 + k]; if (g < 0 || !W.walk[g] || (W.base[g] >= 0 && W.base[g] !== t) || (W.low[g] && (dry || this.wet(g)))) continue;
-        const pc = step(e, k); if (pc > 1e5) continue; const turn = e !== S0 && W.kind[f * 4 + k] === 0 && k !== (e & 3 ^ 1), nc = c + (turn ? 0.74 : 1) * (pc ? 1 : 0.8) + pc * lam, h = g * 4 + W.rev[f * 4 + k];
-        if (seen[h] !== st || nc < G[h] - 1e-4) { seen[h] = st; G[h] = nc; prev[h] = e; push(h, nc); }
+        if (e !== S0 && k === (e & 3)) continue; const g = nb[f * 4 + k]; if (g < 0 || !walk[g] || (base[g] >= 0 && base[g] !== t) || (low[g] && (dry || this.wet(g)))) continue;
+        const pc = step(e, k); if (pc > 1e5) continue; const turn = e !== S0 && kind[f * 4 + k] === 0 && k !== (e & 3 ^ 1), nc = sofar + (turn ? 0.74 : 1) * (pc ? 1 : 0.8) + pc * lam, h = g * 4 + rev[f * 4 + k];
+        if (seen[h] !== st || nc < G[h] - 1e-4) { seen[h] = st; G[h] = nc; prev[h] = e; push(h, nc + rest(g)); }
       }
     }
     if (end < 0) return null;
-    const path = []; let paint = 0; for (let e = end; e >= 0; e = prev[e]) { path.push(face(e)); const p = prev[e]; if (p >= 0) { const k = W.rev[e]; paint += step(p, k) * 1.1; } }
+    const path = []; let paint = 0; for (let e = end; e >= 0; e = prev[e]) { path.push(face(e)); const p = prev[e]; if (p >= 0) paint += step(p, rev[e]) * 1.1; }
     path.reverse(); path.paint = paint; return path;
   }
   setPath(s, path, mode) { s.path = path; s.pi = 0; s.mode = mode; }
   goHome(s) {
     if (this.heat && !s.lk) { this.setPath(s, null, 'wait'); return; }
     s.goal = null; s.thick = false;
-    const p = this.plan(s, f => this.W.base[f] === s.team, 3);
+    const p = this.plan(s, 'home', 3);
     if (p && p.paint <= s.tank + 0.8 && !(s.homeFail > 2)) { const end = this.W.bases[s.team].spawn; this.setPath(s, p, 'home'); s.homeSpot = end[this.rand() * end.length | 0]; }
     else { this.setPath(s, null, 'stuck'); if (!(this.t - s.lastStuck < 9)) s.wait = 0; s.homeFail = 0; this.callHelp(s); }
   }
@@ -698,7 +712,7 @@ class Game {
       s.lastStuck = this.t;
       s.wait += dt;
       if (s.think <= 0) {
-        s.think = 1; const p = this.plan(s, f => W.base[f] === s.team, 3);
+        s.think = 1; const p = this.plan(s, 'home', 3);
         if (p && p.paint <= s.tank + 0.3 && s.wait > 1.5 && (s.wait < 4 || s.tank > 4)) { s.distress = false; this.setPath(s, p, 'home'); return; }
         if (s.tank >= 10 && !s.distress) { s.mode = 'idle'; return; }
         const help = this.snails.some(o => o.mate === s && o.mode === 'rescue') || (this.hasHuman(s.team) && s.wait < 25);
