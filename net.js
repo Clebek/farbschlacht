@@ -6,7 +6,8 @@
 //
 // Die Verbindung selbst steckt in einem austauschbaren "link":
 //   link.id            eigene Kennung (Zeichenkette)
-//   link.peers()       Map: Kennung -> { data, at, rx }   letzter Stand der anderen, Empfangszeit in ms, Zähler
+//   link.peers()       Map: Kennung -> { data, at, rx, q }   letzter Stand der anderen, Empfangszeit in ms, Zähler;
+//                      q: alle seit dem letzten Abholen eingetroffenen Pakete der Leitung (kommen nach einer Stockung gebündelt)
 //   link.set(data)     eigenen Stand an alle schicken; einzelne Sendungen dürfen verloren gehen
 (function (root) {
 'use strict';
@@ -181,9 +182,13 @@ class Match {
     if (h.g !== this.g) { if (this.role === 'host' || b.e > this.e) { if (G0.over || h.y) return; this.moved = b; } return; } // andere Partie hat gewonnen
     if (this.role === 'host' && G0.over) return;
     if (this.role !== 'client' || this.hostId !== b.id) this.follow(b.id, b.e);
-    this.e = b.e; if (h.k <= this.gotK) return; const first = this.gotK < 0; this.gotK = h.k; this.pk = h; const G = this.game, now = this.now(); this.lastPk = now;
+    this.e = b.e; const q = b.p.q; if (q) { for (const x of q) if (x !== h && x.g === h.g && x.e === h.e) this.intake(x); q.length = 0; } this.intake(h);
+  }
+  intake(h) { // ein Paket der Leitung einordnen
+    if (h.k <= this.gotK) return; const first = this.gotK < 0; this.gotK = h.k; this.pk = h; const G = this.game, now = this.now(); this.lastPk = now;
     try {
-      const d = now / 1000 - h.t; if (this.off === null) this.off = d; this.jit = Math.max(this.jit * 0.985, Math.min(0.25, d - this.off)); if (d < this.off) this.off = d; else this.off += (d - this.off) * 0.02;
+      const d = now / 1000 - h.t; if (this.off === null) this.off = d; this.jit = Math.max(this.jit * 0.998, Math.min(0.35, d - this.off)); // so viel Vorrat, dass die letzten Stockungen unsichtbar geblieben wären; sinkt über etwa 20 Sekunden wieder
+      if (d < this.off) this.off = d; else this.off += (d - this.off) * 0.02;
       if (this.lastN !== null) for (let n = Math.max(this.lastN + 1, h.n - 20); n < h.n; n++) this.miss.push([n, 6]); if (this.lastN === null || h.n >= this.lastN) { if (h.d && this.lastN !== null && h.n === this.lastN) h.d = null; this.lastN = h.n; }
       this.buf.push(h); if (this.buf.length > 60) this.buf.shift(); if (first) this.lastE = this.lastE && this.lastE > 0 && !this.fresh ? this.lastE : (h.E.length ? h.E[h.E.length - 1][0] : 0);
       this.fresh = false; const nB = Math.ceil(G.W.nF / BLOCK), t = G.t; for (let i = 1; i < h.hs.length; i++) { const k = (h.hs[0] + i - 1) % nB; if (h.hs[i] < 0) continue; if (t - G.chg[k] < 0.8) continue; if (hashBlock(G, k) === h.hs[i]) this.want.delete(k); else this.want.set(k, now); }
@@ -220,7 +225,7 @@ class Match {
   stamp(s, m) { const G = this.game, p = this.point([m.f, m.u / 2, m.v / 2, 0, 0, 0]); G.brush({ team: s.team, role: s.role, face: p.face, p: p.p, tank: 1e6, cutting: !!(m.fl & 2), thick: !!(m.fl & 1), skip: !!(m.fl & 4) }); }
   play(dt) { // Bildzeitpunkt nachführen, zwischen zwei Paketen überblenden, eigene Schnecke direkt bewegen
     const G = this.game, B = this.buf, me = this.snail; if (!B.length || this.off === null) return;
-    const want = this.now() / 1000 - this.off - (0.075 + this.jit), last = B[B.length - 1].t; if (this.rt === null) this.rt = Math.min(want, last); else { this.rt += dt * (1 + Math.max(-0.5, Math.min(1, (want - this.rt - dt) * 2))); if (want - this.rt > 1) this.rt = want; } this.rt = Math.min(this.rt, last);
+    const want = this.now() / 1000 - this.off - (0.075 + this.jit), last = B[B.length - 1].t; if (this.rt === null) this.rt = Math.min(want, last); else { this.rt += dt * (1 + Math.max(-0.15, Math.min(0.15, (want - this.rt - dt) * 2))); if (want - this.rt > 1) this.rt = want; } this.rt = Math.min(this.rt, last);
     while (B.length > 1 && B[1].t <= this.rt) { this.done1(B[0]); B.shift(); } if (B[0].t <= this.rt || B.length === 1) this.done1(B[0]);
     const a = B[0], b = B[1] || a, k = b.t > a.t ? Math.max(0, Math.min(1, (this.rt - a.t) / (b.t - a.t))) : 0; G.t = this.rt; G.left = b.S.p === a.S.p ? a.S.l + (b.S.l - a.S.l) * k : a.S.l;
     G.snails.forEach((s, i) => { if (s === me && this.warpW >= 0) return; const A = a.S.s[i], Z = b.S.s[i]; if (!A || !Z) return; const p = this.point(A), q = this.point(Z), jump = Math.hypot(p.p[0] - q.p[0], p.p[1] - q.p[1], p.p[2] - q.p[2]) > 2, n = k < 0.5 || jump ? p : q; s.face = n.face; s.p = jump ? n.p : p.p.map((v, j) => v + (q.p[j] - v) * k); const h = p.h.map((v, j) => v + (q.h[j] - v) * k); s.h = Math.hypot(...h) > 0.1 ? h : q.h; });
