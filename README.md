@@ -12,8 +12,25 @@ Wer später kommt, kann einsteigen. Wer geht, wird vom Computer ersetzt.
 ## Wenn es ruckelt
 Taste **F** zeigt Bilder pro Sekunde, Rechenzeit und die benutzte Grafikkarte. Im Menü und in der Pause lässt sich die Grafik auf Hoch, Mittel oder Niedrig stellen; Automatisch senkt die Auflösung nur, wenn es nötig ist und hilft.
 
+## Als Programm für Ubuntu (Godot)
+Der Ordner `godot/` enthält dasselbe Spiel, neu gebaut in Godot 4.8 mit C#. Regeln, Karte und Netzprotokoll sind gleich, deshalb können Spieler im Browser und im Programm denselben Raum nutzen: einfach den Code eingeben.
+
+- Starten beim Entwickeln: `godot/project.godot` in Godot 4.8 (.NET-Ausgabe, dazu das .NET 10 SDK) öffnen und F5 drücken.
+- Ubuntu-Version bauen: `mkdir -p godot/export && godot --headless --path godot --export-release Linux export/Farbschlacht.x86_64` (Exportvorlagen müssen installiert sein). Eine Vorlage für Windows liegt bei, ist aber ungetestet.
+- Ohne Vulkan wechselt Godot selbst auf OpenGL. Erzwingen: `--rendering-method gl_compatibility`.
+- Regeln mit der Browser-Fassung vergleichen: `node vergleich.js partie 2` und `dotnet run -c Release -- partie 2` in `godot/test` müssen dieselben Zeilen ausgeben.
+- Ändern sich Regeln (`sim.js`) oder Protokoll (`net.js`), muss `godot/sim` und `godot/net` mitziehen und `PROTO` an beiden Stellen steigen. Sonst passen Browser und Programm nicht mehr zusammen.
+
+| Ordner | Inhalt |
+| --- | --- |
+| `godot/sim/` | Regeln, Karte, Computerschnecken, Zeitraffer (ohne Godot nutzbar) |
+| `godot/net/` | Gemeinsamer Spielstand und Verbindung zum Spielserver |
+| `godot/view/` | 3D-Darstellung und Shader |
+| `godot/ui/`, `godot/Main.cs` | Menü, Anzeige, Ton, Eingabe, Spielablauf |
+| `godot/test/` | Vergleich mit der Browser-Fassung und Netztest |
+
 ## Aufbau
-Reine Webseite ohne Build-Schritt. Lokal starten: `npx http-server .`
+Die Browser-Fassung ist eine reine Webseite ohne Build-Schritt. Lokal starten: `npx http-server .`
 
 | Datei | Inhalt |
 | --- | --- |

@@ -1,0 +1,12 @@
+// Gegenstück zu "netz" in Program.cs mit der Browser-Fassung: node netz.js Server Code Kennung Team Rolle neu|- Sekunden
+require('../../sim.js'); const Film = require('../../film.js'), Net = require('../../net.js'), [, , server, code, id, team, role, neu, sec] = process.argv, now = () => performance.now(), t00 = now(), map = new Map(); let sq = 0, max = 0;
+const ws = new WebSocket(`${server}/raum/${code}?v=4&id=${id}${neu === 'neu' ? '&neu=1' : ''}`), L = { id, peers: () => map, set(d) { const s = JSON.stringify({ s: ++sq, d }); max = Math.max(max, s.length); if (ws.readyState === 1) ws.send(s); } };
+ws.onmessage = e => { const m = String(e.data), i = m.indexOf('|'), f = m.slice(0, i), d = m.slice(i + 1); if (f === '!da') return; if (f === '!weg') return map.delete(d); const o = JSON.parse(d), p = map.get(f); if (!p || o.s > p.rx) map.set(f, { data: o.d, at: now(), rx: o.s }); };
+ws.onclose = e => console.log('JS zu', e.code); const m = new Net.Match(L, { name: 'J-' + id, team: +team, role }, now); let last = now(), turn = 0, a = 0, act = false, th = false, say = 5000;
+const loop = setInterval(() => {
+  const t = now() - t00, dt = Math.min(0.1, (now() - last) / 1000); last = now(); if (t > sec * 1000) { if (m.game) m.leave(); setTimeout(() => process.exit(), 500); return clearInterval(loop); }
+  if (!m.game) { if (neu === 'neu') { if (t > 2000) { const g = m.start({ teamSize: 3 }); new Film(g); } } else { const r = m.running(); if (r) new Film(m.join(r), true); } }
+  else { const g = m.game, s = m.snail; if (s && !g.over) { turn -= dt; if (turn <= 0 || s.blocked > 0.3) { turn = 0.6 + Math.random() * 1.5; a = Math.random() * 6.28; act = Math.random() < 0.3; th = Math.random() < 0.25; if (s.tank < 3 && !s.lk && Math.random() < 0.4) Math.random() < 0.5 ? m.help() : m.port(); }
+    const T = Sim.TANG[g.W.dir[s.face]], x = Sim.DIRS[T[0]], y = Sim.DIRS[T[2]]; s.wish = s.tank < 1 && !s.lk ? null : [0, 1, 2].map(i => x[i] * Math.cos(a) + y[i] * Math.sin(a)); s.act = act; s.thick = th; } g.events.length = 0; g.dirty.clear(); if (!g.over) g.film.tick(); }
+  m.step(dt); if (m.moved) new Film(m.join(m.moved), true); if (t > say) { say += 5000; const g = m.game; console.log(`${(t / 1000).toFixed(0)}s JS ${id} ${m.role} t=${g && g.t.toFixed(1)} Phase=${g && g.phase && g.phase.id} Punkte=${g && g.score} Farbe=${g && g.count.map(Math.round)} warps=${m.stats.warp} rep=${m.stats.repair} want=${m.want && m.want.size} rtt=${(m.rtt || 0).toFixed(0)} pend=${m.pend} max=${max} Tank=${m.snail && m.snail.tank.toFixed(1)}`); }
+}, 14);
