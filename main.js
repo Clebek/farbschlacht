@@ -52,10 +52,10 @@ $('start').onclick = start; $('again').onclick = menu; $('resume').onclick = () 
 
 // ---------- Raum ----------
 let skip = new Set(), lobbyT = 0, loadT = 0, roomT = 0, joining = 0, whoTxt = '';
-const NETERR = { nobody: 'Diesen Raum gibt es nicht. Stimmt der Code?', full: 'Der Raum ist voll.', blocked: 'Die Verbindung zum Raum klappt nicht.', 'browser-incompatible': 'Dieser Browser kann keine direkten Verbindungen. Probier Chrome, Edge oder Firefox.' };
+const NETERR = { nobody: 'Diesen Raum gibt es nicht. Stimmt der Code?', full: 'Der Raum ist voll.', blocked: 'Die Verbindung zum Raum klappt nicht.', server: 'Der Spielserver ist gerade nicht erreichbar. Versuch es gleich noch einmal.', 'browser-incompatible': 'Dieser Browser kann keine direkten Verbindungen. Probier Chrome, Edge oder Firefox.' };
 const say = t => { $('netMsg').textContent = t; };
 async function room(code, create) {
-  if (link) leaveRoom(); const my = ++joining, l = new PeerLink(window.FS_PEER); say('Verbinde …'); $('netOff').hidden = true;
+  if (link) leaveRoom(); const my = ++joining, l = Raum.makeLink(); say('Verbinde …'); $('netOff').hidden = true;
   try { await l.enter(code, create); if (my !== joining) return l.close(); link = l; newMatch(); skip = new Set(); roomT = 0; try { history.replaceState(null, '', '#' + code); } catch (e) {} $('codeTxt').textContent = code; $('netOn').hidden = false; say(''); whoTxt = ''; lobbyT = 0; match.push(); }
   catch (e) { if (e && e.type === 'blocked' && my === joining) { say('Die Verbindung klappt nicht. Ich prüfe, woran es liegt …'); const w = await l.probe(); e = { type: 'blocked', text: w.relay ? 'Der Raum antwortet nicht. Hat jemand die Seite dort noch offen? Sonst öffnet einen neuen Raum. (Prüfung: Ausweichweg erreichbar)' : `Dein Netz lässt die Verbindung nicht zu. Schalte ein VPN aus oder probier ein anderes Netz. (Prüfung: Ausweichweg nicht erreichbar, eigene Adresse ${w.stun ? '' : 'nicht '}erkannt)` }; } l.close(); if (my !== joining) return; $('netOff').hidden = false; say(e && e.text || NETERR[e && e.type] || 'Der Vermittlungsdienst ist gerade nicht erreichbar. Versuch es gleich noch einmal.'); console.warn('Raum:', e && e.type); }
 }
