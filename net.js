@@ -11,7 +11,7 @@
 (function (root) {
 'use strict';
 const { Game, ROLES, PHASES, NT, ALL, S, SS } = root.Sim, RK = Object.keys(ROLES);
-const MODES = ['idle', 'go', 'home', 'rescue', 'stuck', 'port', 'cut', 'wait'];
+const MODES = ['idle', 'go', 'home', 'rescue', 'stuck', 'port', 'cut', 'wait', 'flee'];
 const SEND = 0.05, CHUNK = 1500, STEP = 0.22, BLOCK = 32, HASHES = 12, LOST = 2.5;
 
 // ---------- Farbfelder verdichten: Bereichscoder, der jeden Messpunkt aus seinen Nachbarn vorhersagt ----------
@@ -107,6 +107,7 @@ class Match {
   remote(s) { s.human = true; s.q = []; s.inq = s.ack; s.credit = 0; s.path = null; s.wish = null; s.mode = 'idle'; s.drive = dt => this.drive(s, dt); }
   warp(s) { s.w++; s.q = []; s.inq = s.ack; }
   drive(s, dt) { // eingegangene Punkte einer Mitspielerin gleichmäßig abarbeiten
+    if (s.gull) { s.q = []; s.inq = s.ack; s.moving = false; return; }
     const G = this.game; s.idle = (s.idle || 0) + dt; s.credit = Math.min(s.credit + Math.max(dt * 26, s.q.length * dt * 8), 6);
     while (s.credit >= 1 && s.q.length) {
       s.credit--; const [sq, f, u, v, fl] = s.q.shift(), T = root.Sim.TANG[G.W.dir[f]], a = root.Sim.DIRS[T[0]], b = root.Sim.DIRS[T[2]], p = [0, 1, 2].map(i => G.W.c[f * 3 + i] + a[i] * u + b[i] * v);
@@ -140,7 +141,7 @@ class Match {
       if (Array.isArray(d.q)) for (const b of d.q.slice(0, 60)) { if (!(b >= 0 && b * BLOCK < nF) || b % 1 || G.t - (H.fixAt.get(b) ?? -9) < 1.2) continue; H.fixAt.set(b, G.t); this.stats.repair++; for (let f = b * BLOCK; f < Math.min(nF, (b + 1) * BLOCK); f++) H.fix.add(f); }
       if (Array.isArray(d.f)) (H.film ??= new Map()).set(id, d.f); // Anfrage nach dem Anfang des Zeitraffers
       const s = G.snails.find(x => x.peer === id), i = d.i; if (!s || !s.human || !i || typeof i !== 'object') continue;
-      if (Array.isArray(i.a)) { if (!s.acts) s.acts = i.a.slice(); if (i.a[0] > s.acts[0]) G.callHelp(s); if (i.a[1] > s.acts[1]) { if (s.port > 0) s.port = 0; else G.startPort(s); } s.acts = i.a.slice(); }
+      if (Array.isArray(i.a)) { if (!s.acts) s.acts = i.a.slice(); if (i.a[0] > s.acts[0]) G.callHelp(s); if (i.a[1] > s.acts[1]) { if (s.gull) {} else if (s.port > 0) s.port = 0; else G.startPort(s); } s.acts = i.a.slice(); }
       s.act = !!(i.f & 1); if (i.w !== s.w || !Array.isArray(i.p) || !(i.n >= 0)) continue;
       if (Array.isArray(i.h) && i.h.length === 3 && i.h.every(v => Math.abs(v) <= 100)) s.h = i.h.map(v => v / 100);
       const n = i.p.length / 4 | 0; for (let j = 0; j < n; j++) { const sq = i.n - n + 1 + j, [f, u, v, fl] = i.p.slice(j * 4, j * 4 + 4); if (sq <= s.inq || !Number.isInteger(f) || f < 0 || f >= nF || !(Math.abs(u) <= 500) || !(Math.abs(v) <= 500)) continue; s.inq = sq; if (s.q.length < 200) s.q.push([sq, f, u / 1000, v / 1000, fl | 0]); }
@@ -150,7 +151,7 @@ class Match {
     const G = this.game, H = this.host, si = s => G.snails.indexOf(s); for (const e of G.events) {
       if (e.sent) continue; e.sent = true; let d = null;
       if (e.type === 'score') d = [e.team, e.v, e.why, e.at ? [R2(e.at.x), R2(e.at.y), R2(e.at.z)] : 0]; if (e.type === 'done') d = [e.g.id, e.g.owner]; if (e.type === 'phase' || e.type === 'soon') d = [PHASES.indexOf(e.phase)]; if (e.type === 'result') d = [e.ok ? 1 : 0, e.text];
-      if (e.type === 'distress' || e.type === 'ported') d = [si(e.s)]; if (e.type === 'rescued') d = [si(e.s), si(e.m)]; if (e.type === 'burst') d = [e.g.id, e.team, e.r, e.l]; if (e.type === 'over') d = [];
+      if (e.type === 'distress' || e.type === 'ported' || e.type === 'swept') d = [si(e.s)]; if (e.type === 'ported' && e.s.peer && e.s.peer !== this.id) this.warp(e.s); if (e.type === 'rescued') d = [si(e.s), si(e.m)]; if (e.type === 'burst') d = [e.g.id, e.team, e.r, e.l, R2(e.g.x), R2(e.g.y), R2(e.g.z)]; if (e.type === 'over') d = [];
       if (d) H.ev.push([++H.id, G.t, e.type, ...d]);
     }
   }
@@ -160,8 +161,8 @@ class Match {
     const all = [...G.net], [d, fs] = packTiles(G, [G.net, H.fix], CHUNK); this.stats.paint = all.length; const pk = { g: this.g, e: this.e, k: ++H.k, r: this.run, R: this.rules, t: R2(G.t * 1000) / 1000, hs, y: H.y || undefined };
     if (fs.length) { H.log.set(++H.n, fs); H.log.delete(H.n - 200); pk.d = d; } pk.n = H.n;
     pk.S = { p: G.pi, l: R2(G.left), u: R2(G.dur), o: G.over ? 1 : 0, L: G.lightOk ? 1 : 0, c: G.score, x: G.stats.coop, y: G.stats.rescue, z: Math.round(G.stats.washed), T: G.over ? G.total : 0,
-      s: G.snails.map(s => { const [u, v] = G.W.uv(s.face, s.p); return [s.face, Math.round(u * 500), Math.round(v * 500), ...s.h.map(x => Math.round(x * 50)), Math.round(s.tank * 10), (s.moving ? 1 : 0) | (s.distress ? 2 : 0) | (s.human ? 4 : 0) | (s.thick ? 8 : 0) | s.giving << 4 | (s.lk ? 64 : 0) | (s.slow > 0 ? 128 : 0), R2(s.port), RK.indexOf(s.role), MODES.indexOf(s.mode), s.mate ? G.snails.indexOf(s.mate) : -1, s.w, s.ack, s.peer]; }),
-      a: G.W.goals.map(g => [...g.amt.map(v => Math.round(v * 10)), g.owner, g.done ? 1 : 0]) };
+      s: G.snails.map(s => { const [u, v] = G.W.uv(s.face, s.p); return [s.face, Math.round(u * 500), Math.round(v * 500), ...s.h.map(x => Math.round(x * 50)), Math.round(s.tank * 10), (s.moving ? 1 : 0) | (s.distress ? 2 : 0) | (s.human ? 4 : 0) | (s.thick ? 8 : 0) | s.giving << 4 | (s.lk ? 64 : 0) | (s.slow > 0 ? 128 : 0) | (s.gull ? 256 : 0), R2(s.port), RK.indexOf(s.role), MODES.indexOf(s.mode), s.mate ? G.snails.indexOf(s.mate) : -1, s.w, s.ack, s.peer]; }),
+      a: G.W.goals.map(g => [...g.amt.map(v => Math.round(v * 10)), g.owner, g.done ? 1 : 0, ...(g.type === 'bomb' ? [g.face] : [])]) };
     pk.E = H.ev.map(e => [e[0], R2(e[1]), ...e.slice(2)]);
     if (G.film && H.film && H.film.size) { const [id, q] = H.film.entries().next().value; H.film.delete(id); pk.f = G.film.serve(q[0], q[1], this.now()); } return pk;
   }
@@ -197,23 +198,23 @@ class Match {
     if (a[12] !== this.warpW) { const jump = this.warpW >= 0; this.warpW = a[12]; s.w = a[12]; this.mine = []; this.sq = a[13]; this.seg = { d: 0, c: 0, cut: 0 }; const p = this.point(a); s.face = p.face; s.p = p.p; s.h = p.h; if (jump) this.stats.warp++; }
     s.track = (d, c) => { const g = this.seg; g.d += d; g.c += c; if (s.cutting) g.cut = 1; if (!s.skip) g.paint = 1; if (g.d >= STEP) this.mark(s); };
     const pend = this.mine.filter(m => m.sq > a[13]); const ackd = this.mine.filter(m => m.sq <= a[13]).pop(); if (ackd) this.rtt = (this.rtt || 60) * 0.9 + (this.now() - ackd.at) * 0.1; s.ack = a[13];
-    s.tank = Math.max(0, Math.min(s.cap, a[6] / 10 - pend.reduce((x, m) => x + m.c, 0) - this.seg.c)); s.port = a[8]; s.distress = !!(a[7] & 2); s.giving = a[7] >> 4 & 3; s.lk = !!(a[7] & 64); this.pend = pend.length;
+    s.tank = Math.max(0, Math.min(s.cap, a[6] / 10 - pend.reduce((x, m) => x + m.c, 0) - this.seg.c)); s.port = a[8]; s.gull = !!(a[7] & 256); s.distress = !!(a[7] & 2); s.giving = a[7] >> 4 & 3; s.lk = !!(a[7] & 64); this.pend = pend.length;
   }
   mark(s) { const [u, v] = this.game.W.uv(s.face, s.p), g = this.seg; this.mine.push({ sq: ++this.sq, f: s.face, u: Math.round(u * 1000), v: Math.round(v * 1000), fl: (s.thick ? 1 : 0) | (g.cut ? 2 : 0) | (g.paint ? 0 : 4), c: g.c, at: this.now() }); this.seg = { d: 0, c: 0, cut: 0 }; }
   point(a) { const G = this.game, f = num(a[0], 0, G.W.nF - 1, 0) | 0, T = root.Sim.TANG[G.W.dir[f]], x = root.Sim.DIRS[T[0]], y = root.Sim.DIRS[T[2]]; return { face: f, p: [0, 1, 2].map(i => G.W.c[f * 3 + i] + x[i] * a[1] / 500 + y[i] * a[2] / 500), h: [a[3] / 50, a[4] / 50, a[5] / 50] }; }
   apply(h) { // ein Paket wird sichtbar
     const G = this.game, S0 = h.S; if (S0.p !== G.pi && PHASES[S0.p]) { G.pi = S0.p; G.warned = false; G.dur = S0.u; G.left = S0.l; if (G.phase.kind === 'rain') G.startRain(G.phase); }
     G.dur = S0.u; G.lightOk = !!S0.L; G.stats.coop = S0.x; G.stats.rescue = S0.y; G.stats.washed = S0.z; for (let t = 0; t < NT; t++) G.score[t] = +S0.c[t] || 0;
-    S0.a.forEach((a, i) => { const g = G.W.goals[i]; if (!g) return; for (let t = 0; t < NT; t++) g.amt[t] = a[t] / 10; g.owner = a[3]; g.done = !!a[4]; });
+    S0.a.forEach((a, i) => { const g = G.W.goals[i]; if (!g) return; if (g.type === 'bomb' && Number.isInteger(a[NT + 2]) && a[NT + 2] < G.W.nF && (a[NT + 2] < 0 || G.W.dir[a[NT + 2]] === 2)) G.setBomb(g, a[NT + 2]); for (let t = 0; t < NT; t++) g.amt[t] = a[t] / 10; g.owner = a[NT]; g.done = !!a[NT + 1]; });
     if (h.d) { readTiles(G, h.d, (f, c) => applyTile(G, f, c));
       const me = this.snail, a = me && S0.s[G.snails.indexOf(me)]; if (me && a && a[14] === this.id && a[12] === this.warpW) for (const m of this.mine) if (m.sq > a[13]) this.stamp(me, m); }
     const my = this.snail && S0.s[G.snails.indexOf(this.snail)]; if (my && my[14] === this.id) this.mine = this.mine.filter(m => m.sq > my[13]);
-    for (const e of h.E) { if (e[0] <= this.lastE) continue; this.lastE = e[0]; const [, , type, a, b, c, d] = e, sn = i => G.snails[i];
+    for (const e of h.E) { if (e[0] <= this.lastE) continue; this.lastE = e[0]; const [, , type, a, b, c, d, x, y, z] = e, sn = i => G.snails[i];
       if (type === 'score' && G.score[a] !== undefined) G.emit('score', { team: a, v: +b || 0, why: String(c), at: d ? { x: d[0], y: d[1], z: d[2] } : null }); if (type === 'done' && G.W.goals[a]) G.emit('done', { g: G.W.goals[a] });
-      if ((type === 'phase' || type === 'soon') && PHASES[a]) G.emit(type, { phase: PHASES[a] }); if (type === 'result') G.emit('result', { ok: !!a, text: String(b) }); if ((type === 'distress' || type === 'ported') && sn(a)) G.emit(type, { s: sn(a) }); if (type === 'rescued' && sn(a) && sn(b)) G.emit(type, { s: sn(a), m: sn(b) });
-      if (type === 'burst' && G.W.goals[a] && ALL.includes(b)) G.burst(G.W.goals[a], b, num(c, 0, 12, 3), num(d, 1, 3, 2)); }
+      if ((type === 'phase' || type === 'soon') && PHASES[a]) G.emit(type, { phase: PHASES[a] }); if (type === 'result') G.emit('result', { ok: !!a, text: String(b) }); if ((type === 'distress' || type === 'ported' || type === 'swept') && sn(a)) G.emit(type, { s: sn(a) }); if (type === 'rescued' && sn(a) && sn(b)) G.emit(type, { s: sn(a), m: sn(b) });
+      if (type === 'burst' && G.W.goals[a] && ALL.includes(b)) { const g = G.W.goals[a], bomb = g.type === 'bomb'; G.burst(bomb ? { ...g, x: num(x, 0, 99, 0), y: num(y, 0, 99, 0), z: num(z, 0, 99, 0) } : g, b, num(c, 0, 12, 3), num(d, 1, 3, 2), bomb); } }
     S0.s.forEach((a, i) => { const s = G.snails[i]; if (!s) return; s.peer = typeof a[14] === 'string' ? a[14] : ''; s.w = a[12]; s.mode = MODES[a[10]] || 'idle'; s.mate = G.snails[a[11]] || null; if (s === this.snail) return; if (RK[a[9]] && s.role !== RK[a[9]]) { G.setRole(s, RK[a[9]]); this.on.seat(s); }
-      s.ack = a[13]; s.human = !!(a[7] & 4); s.tank = a[6] / 10; s.distress = !!(a[7] & 2); s.thick = !!(a[7] & 8); s.giving = a[7] >> 4 & 3; s.lk = !!(a[7] & 64); s.slow = a[7] & 128 ? 0.2 : 0; s.port = a[8]; s.moving = !!(a[7] & 1); });
+      s.ack = a[13]; s.human = !!(a[7] & 4); s.tank = a[6] / 10; s.distress = !!(a[7] & 2); s.thick = !!(a[7] & 8); s.giving = a[7] >> 4 & 3; s.lk = !!(a[7] & 64); s.slow = a[7] & 128 ? 0.2 : 0; s.port = a[8]; s.gull = !!(a[7] & 256); s.moving = !!(a[7] & 1); });
     if (S0.o && !G.over) { G.total = S0.T || G.count.map(Math.round); G.over = true; }
   }
   stamp(s, m) { const G = this.game, p = this.point([m.f, m.u / 2, m.v / 2, 0, 0, 0]); G.brush({ team: s.team, role: s.role, face: p.face, p: p.p, tank: 1e6, cutting: !!(m.fl & 2), thick: !!(m.fl & 1), skip: !!(m.fl & 4) }); }
@@ -224,10 +225,10 @@ class Match {
     const a = B[0], b = B[1] || a, k = b.t > a.t ? Math.max(0, Math.min(1, (this.rt - a.t) / (b.t - a.t))) : 0; G.t = this.rt; G.left = b.S.p === a.S.p ? a.S.l + (b.S.l - a.S.l) * k : a.S.l;
     G.snails.forEach((s, i) => { if (s === me && this.warpW >= 0) return; const A = a.S.s[i], Z = b.S.s[i]; if (!A || !Z) return; const p = this.point(A), q = this.point(Z), jump = Math.hypot(p.p[0] - q.p[0], p.p[1] - q.p[1], p.p[2] - q.p[2]) > 2, n = k < 0.5 || jump ? p : q; s.face = n.face; s.p = jump ? n.p : p.p.map((v, j) => v + (q.p[j] - v) * k); const h = p.h.map((v, j) => v + (q.h[j] - v) * k); s.h = Math.hypot(...h) > 0.1 ? h : q.h; });
     if (G.over) return;
-    if (G.phase.kind === 'rain') G.rain();
+    if (G.phase.kind === 'rain') G.rain(); G.tide();
     if (me && me.human && this.warpW >= 0) {
       me.slow = Math.max(0, me.slow - dt); me.blocked = Math.max(0, me.blocked - dt); me.moving = false; if (this.mine.length > 100) me.wish = null; // Verbindung hängt: nicht zu weit vorauslaufen
-      if (me.wish && me.port > 0) me.port = 0; const was = me.full; G.crawl(me, dt); if (!me.moving && this.seg.d > 0.02) this.mark(me);
+      if (me.gull) me.wish = null; if (me.wish && me.port > 0) me.port = 0; const was = me.full; G.crawl(me, dt); if (!me.moving && this.seg.d > 0.02) this.mark(me);
       me.full = G.W.base[me.face] === me.team && me.tank >= me.cap - 0.1; if (me.full && was === false) G.emit('full', { s: me });
     }
     G.connT -= dt; if (G.connT <= 0) { G.connT = 0.4; const lk = G.snails.map(s => s.lk); G.connect(); G.snails.forEach((s, i) => { if (s !== me) s.lk = lk[i]; }); }
@@ -255,7 +256,7 @@ class Match {
   }
   names() { const P = this.link.peers(); for (const s of this.game.snails) { const n = s.peer === this.id ? cleanName(this.me.name) : s.peer && P.get(s.peer) && P.get(s.peer).data ? cleanName(P.get(s.peer).data.n) : ''; const x = n || (s.peer ? 'Gast' : s.bot); if (s.name !== x) { s.name = x; this.on.seat(s, true); } } }
   help() { const s = this.snail; if (!s) return; if (this.role === 'host') this.game.callHelp(s); else if (!s.distress) this.act[0]++; }
-  port() { const s = this.snail; if (!s) return; if (this.role === 'host') { if (s.port > 0) s.port = 0; else this.game.startPort(s); } else this.act[1]++; }
+  port() { const s = this.snail; if (!s) return; if (this.role === 'host') { if (s.gull) return; if (s.port > 0) s.port = 0; else this.game.startPort(s); } else this.act[1]++; }
   push(force) {
     const G = this.game, d = { n: cleanName(this.me.name), w: [this.me.team, this.me.role], v: this.visible ? 1 : 0, j: G ? this.g : 0 };
     if (G && this.role === 'host' && (this.visible || force)) d.h = this.packet(); else if (this.farewell) { if (this.now() < this.farewell.until) d.h = this.farewell.h; else this.farewell = null; }

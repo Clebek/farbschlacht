@@ -41,7 +41,7 @@ function start() {
 }
 function enter(r) { game = match.join(r); film = new Film(game, true); skip.add(r.h.g); view.load(game); view.mode = 'orbit'; state = 'load'; loadT = 0; $('menu').hidden = $('end').hidden = $('hud').hidden = $('pause').hidden = true; $('load').hidden = false; $('loadTxt').textContent = 'Die bemalte Stadt wird übertragen.'; }
 function begin() {
-  reel = null; $('reel').hidden = $('winner').hidden = true;
+  reel = null; boomT = -99; $('reel').hidden = $('winner').hidden = true;
   skip.add(match.g); view.mode = 'play'; view.snap = true; view.up.set(0, 1, 0); view.fwd.set(...game.human.h); if (Math.abs(view.fwd.y) > 0.9) view.fwd.set(1, 0, 0); view.pitch = 0.5; map = false; state = 'play'; tut = 0; tutT = 0; hintT = 0; hadLock = false;
   $('menu').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = true; $('hud').hidden = false; $('hud').style.setProperty('--t', COL[game.human.team]); $('toasts').innerHTML = ''; $('net').hidden = !link; buildHud(); canvasFocus();
 }
@@ -130,11 +130,11 @@ function mark(id, x, y, z, html, cls, col, always) {
   m.style.transform = `translate(${(px * innerWidth).toFixed(1)}px,${(py * innerHeight).toFixed(1)}px)`; m.className = 'mk ' + cls + (out ? ' far' : ''); m.style.setProperty('--k', col); if (m.h !== html) { m.firstChild.innerHTML = html; m.h = html; }
 }
 function goalMarks() {
-  const G = game, h = G.human, p = G.phase; marks.forEach(m => m.live = false); if (!p) return;
+  const G = game, h = G.human, p = G.phase; marks.forEach(m => m.live = false); if (!p || h.gull) return;
   const close = G.heat ? G.W.goals.filter(g => g.pad.some(f => G.conn[h.team][f] && G.area[f * Sim.NT + h.team] > 0.2) && G.accepts(g, h.team) > 0).sort((a, b) => Math.hypot(a.x - h.p[0], a.z - h.p[2]) - Math.hypot(b.x - h.p[0], b.z - h.p[2])).slice(0, 3) : [];
   for (const g of G.W.goals) {
     const room = G.accepts(g, h.team), d = Math.hypot(g.x - h.p[0], g.z - h.p[2]); if (room <= 0) continue; const mine = g.team === h.team, main = !g.perm || G.heat || mine, y = g.y + view.goals[g.id].h, need = G.need(g);
-    let t; if (G.heat) { if (!close.includes(g)) continue; t = g.type === 'amph' ? 'Amphore' : g.name; } else if (mine) t = `${g.name}: noch ${Math.ceil(room)}`; else if (main) t = `${g.type === 'amph' ? g.name.split(' ')[1] : g.name}${room < 900 ? ': noch ' + Math.ceil(room) : ''}`; else { if (d > 17 && !map) continue; t = `${g.name} ${Math.floor(g.amt[h.team])}/${need}`; }
+    let t; if (G.heat) { if (!close.includes(g)) continue; t = g.type === 'amph' ? 'Amphore' : g.name; } else if (mine) t = `${g.name}: noch ${Math.ceil(room)}`; else if (main) t = `${g.type === 'amph' ? g.name.split(' ')[1] : g.name}${room < 900 ? ': noch ' + Math.ceil(room) : ''}`; else { if (d > (g.type === 'bomb' ? 30 : 17) && !map) continue; t = g.type === 'bomb' ? `Farbbombe: noch ${Math.ceil(room)}` : `${g.name} ${Math.floor(g.amt[h.team])}/${need}`; }
     mark('g' + g.id, g.x, y, g.z, t, '', mine && !G.heat ? COL[h.team] : main ? (g.pair && p.id === 'mix' ? MIXC['' + g.pair[0] + g.pair[1]] : KIND[p.kind][1]) : g.owner >= 0 ? COL[g.owner] : '#9fb0cc', main);
   }
   const b = G.W.bases[h.team]; if (h.tank < h.cap * 0.4 || map) mark('base', b.x, b.y + 4, b.z, 'Basis', 'base', COL[h.team], true);
@@ -146,11 +146,13 @@ function goalMarks() {
 }
 function hint() {
   const G = game, h = G.human, W = G.W, base = W.base[h.face] === h.team, con = h.lk, gi = W.padOf[h.face], g = gi >= 0 ? W.goals[gi] : null;
+  if (h.gull) return `Die Flut hat dich erwischt! Eine Möwe bringt dich in ${Math.ceil(h.port)} s zur Basis. Deine Farbe ist weg.`;
+  if (W.low[h.face] && G.level > 0.8 && G.level <= Sim.FLOOD && G.phase.tide) return 'Das Wasser steigt! Kriech an der Wand nach oben.';
   if (h.port > 0) return `Rückteleport: noch ${Math.ceil(h.port)} s. Bewegen bricht ab.`;
   const m = G.snails.find(s => s.team === h.team && s !== h && s.distress && G.near(s, h, 2.4)); if (m && h.tank > 1) return `<kbd>Leertaste</kbd> halten: ${m.name} Farbe geben`;
   if (G.heat && !h.lk && !base) return 'Du stehst abseits eurer Wege. Warte die Hitze ab oder nimm <kbd>R</kbd>.';
   if (h.distress) return G.snails.some(s => s.mate === h && s.mode === 'rescue') ? 'Hilfe ist unterwegs. Halte durch!' : 'Hilferuf läuft … Notfalls <kbd>R</kbd> für den Rückteleport';
-  if (g && G.accepts(g, h.team) > 0) return h.tank > 0.5 ? `<kbd>Leertaste</kbd> halten: ${g.name} füllen` : 'Speicher leer. Auf deiner Spur kommst du gratis zurück.';
+  if (g && G.accepts(g, h.team) > 0) return h.tank > 0.5 ? (g.type === 'bomb' ? '<kbd>Leertaste</kbd> halten: Wer den letzten Rest einfüllt, färbt den ganzen Umkreis!' : `<kbd>Leertaste</kbd> halten: ${g.name} füllen`) : 'Speicher leer. Auf deiner Spur kommst du gratis zurück.';
   if (h.tank < 1 && !con && !base) return 'Abgeschnitten! <kbd>Q</kbd> ruft dein Team, <kbd>R</kbd> teleportiert dich langsam zurück';
   if (h.blocked > 0) return h.bwhy === 'dry' ? 'Zu trocken! In der Mittagshitze geht es nur auf eurer eigenen Spur weiter.' : h.bwhy === 'foreign' ? 'Gesperrt! Zum Übermalen fehlt dir Farbe.' : 'Zu wenig Farbe für neue Wege. Hol Nachschub an der Basis.';
   if (h.slow > 0) return `Du übermalst eine ${['', 'dünne', 'mittlere', 'dicke'][h.wallLev || 1]} fremde Spur. Das kostet ${G.R.over[h.wallLev || 1]}-mal so viel Farbe.`;
@@ -185,14 +187,14 @@ function hud(dt) {
 }
 // Vorwarnung mit Countdown: Was kommt, und sitze ich dann fest?
 let lastTick = 0;
-const ALARM = { heat: ['Mittagshitze', 'Dann hält keine neue Farbe. Schließt Lücken und bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen. Geht nach Hause oder bleibt auf dicken Spuren.'], storm: ['Unwetter', 'Nur ein voller Leuchtturm hält es auf. Es wäscht auch starke Wege weg.'] };
+const ALARM = { heat: ['Mittagshitze', 'Dann hält keine neue Farbe. Schließt Lücken und bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen. Geht nach Hause oder bleibt auf dicken Spuren.'], tide: ['Flut', 'Strand, Grotten und Tunnel laufen voll. Wer unten bleibt, wird ins Meer gespült!'], storm: ['Unwetter', 'Nur ein voller Leuchtturm hält es auf. Es wäscht auch starke Wege weg.'] };
 function alarm(G, h) {
   const n = G.alarm, on = !!n && G.left <= Sim.WARN && !(n.id === 'storm' && G.W.goals[0].done), box = $('alarm'); if (box.hidden === on) box.hidden = !on; $('hud').classList.toggle('warn', on); if (!on) return;
-  const sec = Math.max(0, Math.ceil(G.left)), [name, txt] = ALARM[n.id] || ALARM[n.kind], safe = h.lk || G.W.base[h.face] === h.team;
-  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = txt; $('alYou').textContent = safe ? 'Du hast Anschluss zur Basis.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
+  const sec = Math.max(0, Math.ceil(G.left)), [name, txt] = ALARM[n.id] || ALARM[n.kind], tide = n.kind === 'tide', safe = tide ? !G.W.low[h.face] : h.lk || G.W.base[h.face] === h.team;
+  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : tide ? '#0a6fae' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = txt; $('alYou').textContent = tide ? (safe ? 'Du bist hoch genug.' : 'Du bist zu tief: schnell nach oben!') : safe ? 'Du hast Anschluss zur Basis.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
   if (sec <= 5 && sec !== lastTick) snd(880, 0.1, 0.1, 'square'); lastTick = sec;
 }
-let lastBlop = 0;
+let lastBlop = 0, boomT = -99;
 function events() {
   const G = game, h = G.human;
   for (const e of G.events) {
@@ -209,6 +211,9 @@ function events() {
     if (e.type === 'soon' && !G.alarm) toast(`Gleich: ${e.phase.title}`, '#24304f', 6000);
     if (e.type === 'result') toast(e.text, e.ok ? '#1c9a55' : '#24304f', 7000);
     if (e.type === 'distress' && e.s.team === h.team) { if (e.s === h) { snd(700, 0.25, 0.12, 'square', 1100); snd(700, 0.25, 0.12, 'square', 1100, 0.3); } else if (!(G.t - e.s.told < 15)) { e.s.told = G.t; toast(`${e.s.name} sitzt fest und ruft um Hilfe!`, COL[h.team]); snd(600, 0.2, 0.07, 'square', 900); } }
+    if (e.type === 'swept') { view.splash(e.s.p, new THREE.Vector3(0, 1, 0), '#bfeaff', 18, 1.5); if (e.s === h) { toast('Weggespült! Deine Farbe ist verloren.', '#0a6fae', 6000); snd(500, 0.7, 0.14, 'sine', 90); [0, 1, 2].forEach(i => snd(1250, 0.22, 0.07, 'sawtooth', 820, 2.4 + i * 0.3)); } else if (e.s.team === h.team) toast(`${e.s.name} wurde weggespült.`, COL[h.team]); }
+    if (e.type === 'bomb') { const d = Math.hypot(e.g.x - h.p[0], e.g.z - h.p[2]); snd(1100, 0.5, d < 25 ? 0.07 : 0.03, 'sine', 240); if (!(G.t - boomT < 40)) { boomT = G.t; toast('Eine Farbbombe ist aufgetaucht!', '#24304f'); } }
+    if (e.type === 'burst' && e.g.type === 'bomb') { const d = Math.hypot(e.g.x - h.p[0], e.g.y - h.p[1], e.g.z - h.p[2]), v = Math.max(0.03, 0.22 * (1 - d / 40)); for (let i = 0; i < 4; i++) view.splash([e.g.x, e.g.y + 0.6 + i * 0.4, e.g.z], new THREE.Vector3(0, 1, 0), e.team, 22, 2.6); snd(130, 0.7, v, 'square', 30); snd(320, 0.35, v, 'sawtooth', 60); if (d < 16) view.shake = 1.2; if (d < 25 || e.team === h.team) toast(`Team ${TEAMS[e.team].name} hat eine Farbbombe gezündet!`, COL[e.team]); }
     if (e.type === 'rescued' && e.m === h) toast(`${e.s.name} hat dich gerettet!`, COL[h.team]); if (e.type === 'full' && e.s === h) snd(500, 0.15, 0.08, 'sine', 900); if ((e.type === 'empty' || e.type === 'wall') && e.s === h) snd(150, 0.12, 0.1, 'square', 100);
     if (e.type === 'ported') view.splash(e.s.p, new THREE.Vector3(0, 1, 0), e.s.team, 16, 1.4), e.s === h && (view.snap = true);
   }
