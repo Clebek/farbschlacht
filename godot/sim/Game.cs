@@ -203,7 +203,7 @@ public sealed partial class Game
         var p = Phase; if (p == null) { Finish(); return; }
         Left = Dur = p.Dur * (p.Kind == "rain" ? 1 : R.Time); Warned = false;
         if (p.Id is "mix" or "flip") foreach (var g in W.Goals) if (g.Type == "amph") { g.Empty(); g.Done = false; }
-        if (p.Id is "light" or "final") foreach (var g in W.Goals) if (g.Type == "light") { g.Empty(); g.Done = false; g.Owner = -1; if (p.Id == "final") for (int t = 0; t < NT; t++) g.Amt[t] = Data.Head(Score[t]) * R.Need * R.TeamSize / 3; }
+        if (p.Id is "light" or "final") foreach (var g in W.Goals) if (g.Type == "light") { g.Empty(); g.Done = false; g.Owner = -1; if (p.Id == "final") for (int t = 0; t < NT; t++) g.Amt[t] = Start(t); }
         Array.Clear(Hot); if (p.Kind == "heat") bursts.Clear();
         if (p.Kind == "rain") StartRain(p);
         foreach (var s in Snails) if (!s.Human && s.Mode != "stuck" && s.Mode != "port") s.Think = Rand.Next() * 0.8;
@@ -279,6 +279,7 @@ public sealed partial class Game
         }
         if (p.Id == "final") { G[0].Owner = Ranking()[0]; G[0].Done = true; }
     }
+    public double Start(int t) => Data.Head(Score[t]) * R.Need * R.TeamSize / 3; // so viel Farbe bringt das Team mit seinen Punkten in den Leuchtturm mit
     public int[] Ranking() { var g = W.Goals[0]; return ALL.OrderByDescending(t => g.Owner == t).ThenByDescending(t => g.Amt[t]).ThenByDescending(t => Score[t]).ToArray(); } // Endstand nach Füllung des Leuchtturms
     void Finish()
     {

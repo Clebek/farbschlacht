@@ -16,7 +16,7 @@ public sealed partial class Main : Node
     const double REEL = 15; static readonly Color DARK = new("24304f");
     readonly Settings set = new(); Scene view; Sound snd; Hud hud; Menu menu; Control load, pause, end, reelBox; Label loadTxt, pauseH, pauseTxt, endTitle, endNote, winnerT, reelTxt, meter; PanelContainer winner, meterBox; Button quit; VBoxContainer endRows; Bar reelBar; GfxRow gfx;
     Game game; Film film; Match match; SocketLink link; string state = "", server; double acc, blop, boom = -99, loadT, lobbyT, roomT; bool create; readonly HashSet<Key> keys = new(); bool mouse; HashSet<int> skip = new(); readonly List<(SocketLink l, double at)> closing = new();
-    Film.Player reelP; double reelWait, reelK; readonly List<(Bar b, double w, Color c)> rows = new(); double rowK = 1;
+    Film.Player reelP; double reelWait, reelK; readonly List<EndBar> rows = new();
     static double Now => Time.GetTicksUsec() / 1000.0;
 
     public override void _Ready()
@@ -81,15 +81,18 @@ public sealed partial class Main : Node
     void Finish()
     {
         Show("end"); view.Mode = "end"; view.Over = 0; var o = game.Ranking(); var L = game.W.Goals[0]; double full = game.Need(L); int t = game.Human.Team; endTitle.Text = o[0] == t ? "Gewonnen! Die Stadt leuchtet." : $"Team {Data.Teams[o[0]]} gewinnt.";
-        foreach (var c in endRows.GetChildren()) c.QueueFree(); rows.Clear(); foreach (int i in o) { double w = Math.Min(1, L.Amt[i] / full); var n = Kit.Label(Data.Teams[i], 18, null, Kit.Big); n.CustomMinimumSize = new(70, 0); var b = new Bar(26, 0, 9); var p = Kit.Label($"{Math.Min(100, Math.Floor(w * 100 + 0.01))} %, {game.Score[i]} Punkte", 15); p.CustomMinimumSize = new(170, 0); endRows.AddChild(Kit.H(12, n, b, p)); rows.Add((b, w, Mats.Col[i])); }
+        foreach (var c in endRows.GetChildren()) c.QueueFree(); rows.Clear();
+        foreach (int i in o) { double all = Math.Min(1, L.Amt[i] / full); var n = Kit.Label(Data.Teams[i], 18, null, Kit.Big); n.CustomMinimumSize = new(70, 0); var b = new EndBar(game.Start(i) / full, all, game.Score[i], Mats.Col[i]); var p = Kit.Label($"{Math.Floor(all * 100 + 0.01)} %", 16); p.CustomMinimumSize = new(56, 0); p.HorizontalAlignment = HorizontalAlignment.Right; endRows.AddChild(Kit.H(12, n, b, p)); rows.Add(b); }
+        PanelContainer Dot(Color c, int line) { var x = Kit.Box(c, 0, 4, 0, 0); x.BorderWidthRight = line; var d = Kit.Panel(x); d.CustomMinimumSize = new(18, 14); d.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; return d; }
+        var key = Kit.H(7, Dot(new("cdd3e0"), 4), Kit.Label("Start mit den Punkten", 15, null, Kit.Text), new Control { CustomMinimumSize = new(8, 0) }, Dot(new("5d6a8c"), 0), Kit.Label("Im Finale eingefüllt", 15, null, Kit.Text)); key.Alignment = BoxContainer.AlignmentMode.Center; endRows.AddChild(key);
         endNote.Text = $"Koop-Events geschafft: {game.StCoop} von 2. Rettungen: {game.StRescue}. Vom Regen abgewaschen: {Math.Round(game.StWashed)} Felder."; snd.Tune(0.1, 't', o[0] == t ? new[] { 0, 4, 7, 12, 16 } : new[] { 7, 4, 0 });
         winnerT.Text = endTitle.Text; winner.AddThemeStyleboxOverride("panel", Kit.Box(Mats.Col[o[0]], 4, 22, 34, 12)); winner.Visible = true; winner.ResetSize(); reelWait = 3.2; reelP = null;
     }
     void Roll() { winner.Visible = end.Visible = false; film.Tick(true); reelP = film.Play(); reelK = 0; view.StartFilm(reelP); reelBox.Visible = true; }
-    void Results() { reelP = null; reelBox.Visible = winner.Visible = false; view.StopFilm(); view.Mode = "end"; view.Over = 0.6f; end.Visible = true; end.ResetSize(); rowK = 0; }
+    void Results() { reelP = null; reelBox.Visible = winner.Visible = false; view.StopFilm(); view.Mode = "end"; view.Over = 0.6f; end.Visible = true; end.ResetSize(); foreach (var b in rows) b.Grow(); }
     void Reel(double dt)
     {
-        if (rowK < 1) { rowK = Math.Min(1, rowK + dt / 1.4); double e = 1 - Math.Pow(1 - rowK, 3); foreach (var (b, w, c) in rows) b.One(w * e, c); } if (reelWait > 0) { if ((reelWait -= dt) <= 0) Roll(); return; } if (reelP == null) return;
+        if (reelWait > 0) { if ((reelWait -= dt) <= 0) Roll(); return; } if (reelP == null) return;
         reelK += dt; if (view.ShowFilm((int)Math.Ceiling(Math.Min(1, reelK / REEL) * reelP.Length)) is { } s) { reelTxt.Text = $"{(int)s.T / 60}:{(int)s.T % 60:00}   {(s.Pi >= 0 && s.Pi < Data.Phases.Length ? Data.Phases[s.Pi].Title : "Geschafft!")}"; double all = Math.Max(1, s.C.Sum()); reelBar.Begin(); for (int i = 0; i < 4; i++) reelBar.Add(s.C[i] / all, Mats.Col[i]); reelBar.End(); }
         if (reelK > REEL + 2) Results();
     }

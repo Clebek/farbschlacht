@@ -21,7 +21,7 @@ public sealed partial class Probe : Node
 }
 public sealed partial class Main
 {
-    public void Walk() { keys.Add(Key.W); GD.Print($"{state} {match?.Role} Raum {link?.Code} {link?.Peers.Count} Fehler {link?.Error}, Zeit {game.T:0}, Farbe {string.Join(' ', game.Count.Select(c => Math.Round(c)))}, Punkte {string.Join(' ', game.Score)}, Sprünge {match?.Warps}, Reparaturen {match?.Repairs}"); }
+    public void Walk() { keys.Add(Key.W); GD.Print($"{state} {match?.Role} Raum {link?.Code} {link?.Peers.Count} Fehler {link?.Error}, Zeit {game.T:0}, Farbe {string.Join(' ', game.Count.Select(c => Math.Round(c)))}, Punkte {string.Join(' ', game.Score)}, Sprünge {match?.Warps}, Reparaturen {match?.Repairs}, Rechnen {(js.Count > 0 ? js.Average() : 0):0.0} ms, langsamste {(js.Count > 0 ? js.Max() : 0):0.0} ms"); meterBox.Visible = true; js.Clear(); ms.Clear(); }
     /// <summary>Schritte wie „spiel@60“: Partie starten, wenn nötig, und bis Sekunde 60 vorspulen; die eigene Schnecke läuft von selbst.</summary>
     public void Do(string what)
     {
@@ -30,6 +30,11 @@ public sealed partial class Main
         double angle = 0; int n = 0; var w = System.Diagnostics.Stopwatch.StartNew(); int steps = 0;
         while (state == "play" && !game.Over && game.T < t) { if (n++ % 25 == 0) angle += Random.Shared.NextDouble() * 1.6 - 0.7; keys.Clear(); keys.Add(Key.W); if (n % 400 > 330) keys.Add(Key.Space); view.Fwd = view.Fwd.Rotated(view.Up, (float)angle * 0.01f).Normalized(); Frame(0.05, 0.05); steps++; }
         if (p[0] == "ende") while (state == "play") { if (!game.Over) { var L = game.W.Goals[0]; L.Amt[game.Human.Team] = game.Need(L); } Frame(0.05, 0.05); if (steps++ > 30000) break; }
+        if (p[0] == "endstand") // alle vier Fälle der Beschriftung auf einmal; t: Sekunden nach dem Erscheinen
+        {
+            game.Over = true; var L = game.W.Goals[0]; int[] pts = { 412, 40, 540, 20 }; double[] all = { 0.62, 0.75, 1, 0.4 }; for (int i = 0; i < 4; i++) game.Score[i] = pts[i]; double need = game.Need(L); for (int i = 0; i < 4; i++) L.Amt[i] = all[i] * need; L.Owner = 2;
+            Finish(); Results(); keys.Clear(); return;
+        }
         if (p[0] is "ende" or "film") for (double q = 0; q < t; q += 0.05) Frame(0.05, 0.05);
         if (state == "play") { var h = game.Human; GD.Print("LAGE ", new System.Text.Json.Nodes.JsonObject { ["n"] = what, ["f"] = h.Face, ["p"] = new System.Text.Json.Nodes.JsonArray(h.P[0], h.P[1], h.P[2]), ["h"] = new System.Text.Json.Nodes.JsonArray(h.H[0], h.H[1], h.H[2]), ["u"] = new System.Text.Json.Nodes.JsonArray(view.Up.X, view.Up.Y, view.Up.Z), ["w"] = new System.Text.Json.Nodes.JsonArray(view.Fwd.X, view.Fwd.Y, view.Fwd.Z) }.ToJsonString()); }
         keys.Clear(); if (steps > 0) GD.Print($"{what}: {steps} Bilder, je {w.Elapsed.TotalMilliseconds / steps:0.00} ms Rechenzeit, Phase {game.Phase?.Id}, Zeit {game.T:0}, {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} Aufrufe, {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)} Dreiecke");

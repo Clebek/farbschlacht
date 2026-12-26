@@ -41,7 +41,7 @@ public sealed class SocketLink : ILink
     {
         int i = m.IndexOf('|'); if (i < 0) return; string from = m[..i], d = m[(i + 1)..];
         if (from == "!da") { on = Entered = true; tries = 0; if (last != null) Send(); return; } if (from == "!weg") { Peers.Remove(d); return; }
-        try { if (JsonNode.Parse(d) is not JsonObject o || o["d"] is not JsonObject data) return; long s = (long)J.D(o["s"], -1); if (Peers.TryGetValue(from, out var p) && s <= p.Rx) return; Peers[from] = new Peer { Data = data, At = now, Rx = s }; } catch (System.Text.Json.JsonException) { }
+        try { if (JsonNode.Parse(d) is not JsonObject o || o["d"] is not JsonObject data) return; long s = (long)J.D(o["s"], -1); if (Peers.TryGetValue(from, out var p) && s <= p.Rx) return; Peers[from] = new Peer(p, data, now, s); } catch (System.Text.Json.JsonException) { }
     }
     void Send() { sent = Now; if (!on || ws == null || ws.GetReadyState() != WebSocketPeer.State.Open || ws.GetCurrentOutboundBufferedAmount() > 30000) return; ws.SendText("{\"s\":" + ++sq + ",\"d\":" + last.ToJsonString(PLAIN) + "}"); }
     public void Set(JsonObject data) { last = data; Send(); }

@@ -37,10 +37,15 @@ public sealed partial class Match
         if (J.I(h["g"]) != G) { if ((Role == "host" || b.e > e) && !Game.Over && J.S(h["y"]) == null) Moved = (b.id, h); return; } // andere Partie hat gewonnen
         if (Role == "host" && Game.Over) return;
         if (Role != "client" || hostId != b.id) Follow(b.id, b.e);
-        e = b.e; int k = J.I(h["k"]); if (k <= gotK) return; bool first = gotK < 0; gotK = k; pk = h; double ms = now(); LastPk = ms;
+        e = b.e; var q = Link.Peers[b.id].Q; foreach (var x in q) if (x != h && J.I(x["g"]) == G && J.D(x["e"]) == e) Intake(x); q.Clear(); Intake(h);
+    }
+    void Intake(JsonObject h) // ein Paket der Leitung einordnen
+    {
+        int k = J.I(h["k"]); if (k <= gotK) return; bool first = gotK < 0; gotK = k; pk = h; double ms = now(); LastPk = ms;
         try
         {
-            double t = J.D(h["t"]), d = ms / 1000 - t; off ??= d; jit = Math.Max(jit * 0.985, Math.Min(0.25, d - off.Value)); if (d < off) off = d; else off += (d - off) * 0.02;
+            double t = J.D(h["t"]), d = ms / 1000 - t; off ??= d; jit = Math.Max(jit * 0.998, Math.Min(0.35, d - off.Value)); // so viel Vorrat, dass die letzten Stockungen unsichtbar geblieben wären; sinkt über etwa 20 Sekunden wieder
+            if (d < off) off = d; else off += (d - off) * 0.02;
             int n = J.I(h["n"]); if (lastN is { } ln) for (int i = Math.Max(ln + 1, n - 20); i < n; i++) miss.Add((i, 6));
             if (lastN == null || n >= lastN) { if (h["d"] != null && lastN != null && n == lastN) h["d"] = null; lastN = n; }
             buf.Add(new Pack { H = h, T = t }); if (buf.Count > 60) buf.RemoveAt(0); var E = J.A(h["E"]); if (first) lastE = lastE > 0 && !fresh ? lastE : E.Count > 0 ? J.I(E[^1][0]) : 0;
@@ -93,7 +98,7 @@ public sealed partial class Match
     void Play(double dt) // Bildzeitpunkt nachführen, zwischen zwei Paketen überblenden, eigene Schnecke direkt bewegen
     {
         var G0 = Game; var B = buf; var me = Snail; if (B.Count == 0 || off == null) return;
-        double goal = now() / 1000 - off.Value - (0.075 + jit), last = B[^1].T, r; if (rt == null) r = Math.Min(goal, last); else { r = rt.Value; r += dt * (1 + M.Clamp((goal - r - dt) * 2, -0.5, 1)); if (goal - r > 1) r = goal; } rt = r = Math.Min(r, last);
+        double goal = now() / 1000 - off.Value - (0.075 + jit), last = B[^1].T, r; if (rt == null) r = Math.Min(goal, last); else { r = rt.Value; r += dt * (1 + M.Clamp((goal - r - dt) * 2, -0.15, 0.15)); if (goal - r > 1) r = goal; } rt = r = Math.Min(r, last);
         while (B.Count > 1 && B[1].T <= r) { Show(B[0]); B.RemoveAt(0); } if (B[0].T <= r || B.Count == 1) Show(B[0]);
         try
         {

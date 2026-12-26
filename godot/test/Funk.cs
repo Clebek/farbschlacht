@@ -10,6 +10,6 @@ sealed class Funk : ILink
         _ = Task.Run(async () => { var b = new byte[65536]; while (ws.State == WebSocketState.Open) { int n = 0; ValueWebSocketReceiveResult r; do { r = await ws.ReceiveAsync(b.AsMemory(n), CancellationToken.None); n += r.Count; } while (!r.EndOfMessage); if (r.MessageType == WebSocketMessageType.Close) break; rx.Writer.TryWrite(Encoding.UTF8.GetString(b, 0, n)); } });
         _ = Task.Run(async () => { await foreach (var s in tx.Reader.ReadAllAsync()) await ws.SendAsync(Encoding.UTF8.GetBytes(s), WebSocketMessageType.Text, true, CancellationToken.None); });
     }
-    public void Pump() { while (rx.Reader.TryRead(out var m)) { int i = m.IndexOf('|'); string from = m[..i], d = m[(i + 1)..]; if (from == "!da") continue; if (from == "!weg") { Peers.Remove(d); continue; } var o = JsonNode.Parse(d); long s = (long)o["s"]; if (Peers.TryGetValue(from, out var p) && s <= p.Rx) continue; Peers[from] = new Peer { Data = o["d"].AsObject(), At = now(), Rx = s }; } }
+    public void Pump() { while (rx.Reader.TryRead(out var m)) { int i = m.IndexOf('|'); string from = m[..i], d = m[(i + 1)..]; if (from == "!da") continue; if (from == "!weg") { Peers.Remove(d); continue; } var o = JsonNode.Parse(d); long s = (long)o["s"]; if (Peers.TryGetValue(from, out var p) && s <= p.Rx) continue; Peers[from] = new Peer(p, o["d"].AsObject(), now(), s); } }
     public int MaxOut; public void Set(JsonObject d) { var s = new JsonObject { ["s"] = ++sq, ["d"] = d }.ToJsonString(); MaxOut = Math.Max(MaxOut, s.Length); tx.Writer.TryWrite(s); }
 }

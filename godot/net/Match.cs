@@ -12,7 +12,12 @@ using Farbschlacht.Sim;
 
 namespace Farbschlacht.Net;
 
-public sealed class Peer { public JsonObject Data; public double At; public long Rx; } // letzter Stand eines anderen, Empfangszeit in ms, Zähler
+public sealed class Peer // letzter Stand eines anderen, Empfangszeit in ms, Zähler
+{
+    public JsonObject Data; public double At; public long Rx;
+    public List<JsonObject> Q = new(); // alle seit dem letzten Abholen eingetroffenen Pakete der Leitung: Nach einer Stockung kommen sie gebündelt
+    public Peer(Peer old, JsonObject data, double at, long rx) { Data = data; At = at; Rx = rx; if (old != null) Q = old.Q; if (data["h"] is JsonObject h) { Q.Add(h); if (Q.Count > 40) Q.RemoveAt(0); } }
+}
 public interface ILink
 {
     string Id { get; }
