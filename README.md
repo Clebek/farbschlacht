@@ -15,8 +15,21 @@ Taste **F** zeigt Bilder pro Sekunde, Rechenzeit und die benutzte Grafikkarte. I
 ## Als Programm für Ubuntu (Godot)
 Der Ordner `godot/` enthält dasselbe Spiel, neu gebaut in Godot 4.8 mit C#. Regeln, Karte und Netzprotokoll sind gleich, deshalb können Spieler im Browser und im Programm denselben Raum nutzen: einfach den Code eingeben.
 
+### Datei für Ubuntu selbst bauen
+Auf einem Ubuntu-PC (64 Bit) im Terminal:
+
+```
+sudo apt install git curl unzip dotnet-sdk-10.0
+git clone https://github.com/clebek/farbschlacht.git
+cd farbschlacht
+./godot/bauen.sh
+```
+
+Das Skript lädt beim ersten Mal Godot 4.8 und die Exportvorlagen (rund 1,3 GB) und legt danach `godot/export/Farbschlacht-Ubuntu.tar.gz` an. Dieses Archiv kannst du weitergeben: entpacken, im Ordner `Farbschlacht` ein Terminal öffnen, `./Farbschlacht.x86_64` starten. Findet apt das .NET SDK nicht, hilft die [Anleitung von Microsoft](https://learn.microsoft.com/de-de/dotnet/core/install/linux-ubuntu).
+
+### Am Code arbeiten
 - Starten beim Entwickeln: `godot/project.godot` in Godot 4.8 (.NET-Ausgabe, dazu das .NET 10 SDK) öffnen und F5 drücken.
-- Ubuntu-Version bauen: `mkdir -p godot/export && godot --headless --path godot --export-release Linux export/Farbschlacht.x86_64` (Exportvorlagen müssen installiert sein). Eine Vorlage für Windows liegt bei, ist aber ungetestet.
+- Eine Vorlage für Windows liegt in `export_presets.cfg` bei, ist aber ungetestet.
 - Ohne Vulkan wechselt Godot selbst auf OpenGL. Erzwingen: `--rendering-method gl_compatibility`.
 - Regeln mit der Browser-Fassung vergleichen: `node vergleich.js partie 2` und `dotnet run -c Release -- partie 2` in `godot/test` müssen dieselben Zeilen ausgeben.
 - Ändern sich Regeln (`sim.js`) oder Protokoll (`net.js`), muss `godot/sim` und `godot/net` mitziehen und `PROTO` an beiden Stellen steigen. Sonst passen Browser und Programm nicht mehr zusammen.
@@ -27,6 +40,7 @@ Der Ordner `godot/` enthält dasselbe Spiel, neu gebaut in Godot 4.8 mit C#. Reg
 | `godot/net/` | Gemeinsamer Spielstand und Verbindung zum Spielserver |
 | `godot/view/` | 3D-Darstellung und Shader |
 | `godot/ui/`, `godot/Main.cs` | Menü, Anzeige, Ton, Eingabe, Spielablauf |
+| `godot/bauen.sh`, `godot/paket/` | Baut das fertige Archiv, dazu Startanleitung und Lizenzen |
 | `godot/test/` | Vergleich mit der Browser-Fassung und Netztest |
 
 ## Aufbau

@@ -1,0 +1,13 @@
+Farbschlacht für Ubuntu (64 Bit, Intel oder AMD)
+
+1. Farbschlacht-Ubuntu.tar.gz entpacken (Rechtsklick, Hier entpacken). Alle Dateien müssen zusammenbleiben.
+2. Im Ordner Farbschlacht mit der rechten Maustaste auf eine freie Stelle klicken, "Im Terminal öffnen" wählen und eingeben:
+
+   ./Farbschlacht.x86_64
+
+Startet das Spiel nicht oder bleibt das Bild schwarz, hilft oft:
+
+   ./Farbschlacht.x86_64 --rendering-method gl_compatibility
+
+Taste F zeigt Bilder pro Sekunde und die benutzte Grafikkarte, F11 schaltet das Vollbild um.
+Steht dort "llvmpipe", rechnet der Prozessor statt der Grafikkarte: dann unter "Zusätzliche Treiber" den Grafiktreiber installieren.
