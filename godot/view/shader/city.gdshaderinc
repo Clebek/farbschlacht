@@ -25,7 +25,11 @@ void vertex() {
 	vw = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 // Weiches Rauschen mit einem einzigen Zugriff; größer als eine Rasterweite gleich wie gerechnet
+#ifdef PLAIN
+float n3(vec3 q) { return 0.5 + 0.5 * sin(q.x * 2.1 + 1.3 * sin(q.z * 1.7)) * sin(q.y * 1.9 + q.z * 1.3); }
+#else
 float n3(vec3 q) { vec3 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f); return texture(noise, (i + f + 0.5) / 32.0).r; }
+#endif
 float seam(vec2 g) { return texture(cells, g / 16.0).r * 0.25; } // Abstand zur nächsten Fuge
 
 void fragment() {
@@ -42,8 +46,10 @@ void fragment() {
 	vec2 vp = UV, wq = abs(vax) < 1.5 ? vw.xz : vax < 2.5 ? vw.zy : vw.xy;
 	bool floor_up = vax > 0.5 && vax < 1.5;
 	vec3 col = mix(vec3(0.93, 0.955, 1.0), vec3(1.0), n3(vw * 1.7) * 0.6 + 0.4);
+#ifndef PLAIN
 	if (floor_up) // Steinplatten
 		col = mix(col, vec3(0.80, 0.86, 0.94), (1.0 - smoothstep(0.03, 0.07, seam(wq * 1.15))) * 0.55 * min(1.0, min(min(vp.x, 1.0 - vp.x), min(vp.y, 1.0 - vp.y)) * 9.0 + 0.35));
+#endif
 	// unter der Stadt: sandiger Boden, feuchter Fels, Flutmarke
 	if (vw.y < 5.1) {
 		float lo = 1.0 - smoothstep(5.02, 5.1, vw.y);
@@ -72,8 +78,9 @@ void fragment() {
 		float w = (i == 0 ? 1.0 - tf.x : tf.x) * (j == 0 ? 1.0 - tf.y : tf.y) * s.g; cv[t] += w; lv[t] += w * s.b * 255.0;
 	}
 	int bt = 0; for (int i = 1; i < 4; i++) if (cv[i] > cv[bt]) bt = i;
-	float ca = cv[bt], sd = ca - 0.5 + (n3(vw * 5.0) - 0.5) * 0.34 + (n3(vw * 13.0) - 0.5) * 0.12, aa = max(fwidth(sd), 0.02);
+	float ca = cv[bt], aa = max(fwidth(ca) + 1.6 * length(fwidth(vw)), 0.02); // Ableitungen vor der Verzweigung, das Rauschen nur auf Farbe
 	if (ca > 0.2) {
+		float sd = ca - 0.5 + (n3(vw * 5.0) - 0.5) * 0.34 + (n3(vw * 13.0) - 0.5) * 0.12;
 		float lev = lv[bt] / ca, a = smoothstep(-aa, aa, sd); vec3 pc = team[bt], dark = pc * pc * 0.55 + pc * 0.38;
 		float L2 = smoothstep(1.3, 1.7, lev), L3 = smoothstep(2.3, 2.7, lev);
 		// dünn: wässrige Lasur, der Stein scheint durch
@@ -82,7 +89,9 @@ void fragment() {
 		vec3 deep = pc * pc * 0.42 + pc * 0.13, fat = deep * mix(0.86, 1.06, smoothstep(0.35, 0.65, n3(vw * 3.2 + 20.0)));
 		vec3 k = mix(thin, mix(pc, fat, L3), L2);
 		float rim = 1.0 - smoothstep(0.06, mix(0.16, 0.3, L3), sd); k = mix(k, mix(pc * 0.8, deep * 0.6, L3), rim * L2 * mix(0.6, 0.9, L3));
+#ifndef PLAIN
 		float gl = smoothstep(0.66, 0.7, n3(vw * vec3(3.4, 4.6, 3.4) + 11.0)) * smoothstep(0.25, 0.42, sd) * 0.2 * L2 * (1.0 - L3); k = mix(k, vec3(1.0), gl * (1.0 - fs_heat));
+#endif
 		if (fs_heat > 0.01) { float cr = 1.0 - smoothstep(0.03, 0.09, seam(wq * 2.6)); k = mix(k, mix(k * 0.88 + 0.08, dark * 0.7, cr), fs_heat); } // rissig getrocknet
 		k = mix(k, k * 0.7, max(ink * 0.6, cut * 0.25)); col = mix(col, k, a);
 	}

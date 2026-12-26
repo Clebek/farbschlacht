@@ -36,7 +36,8 @@ public static class Figures
     static Transform3D Scaled(float sx, float sy, float sz, float x = 0, float y = 0, float z = 0) => new(Basis.FromScale(new(sx, sy, sz)), new(x, y, z));
     static void Flag(Node3D parent, Color c, float w, float h, float x, float y, float z) => parent.AddChild(new MeshInstance3D { Mesh = MeshOf(Shape.Plane(w, h, 10).Move(w / 2 + 0.03f, 0, 0), Cloth(c, true)), Position = new(x, y, z) });
     public static ArrayMesh MeshOf(Shape s, Material m) { var tmp = new Node3D(); var p = new Part(tmp); p.Add(s, m, 0, 0, 0, 0); var o = p.Build(); var mesh = (ArrayMesh)o.GetChild<MeshInstance3D>(0).Mesh; tmp.Free(); return mesh; }
-    static OmniLight3D Light(string c, float y, float energy, float range) => new() { LightColor = new(c), Position = new(0, y, 0), LightEnergy = energy, OmniRange = range, OmniAttenuation = 1.4f, ShadowEnabled = false, LightSpecular = 0 };
+    static void Glim(Node3D o, string c, float y, float energy, float range) { var l = new OmniLight3D { LightColor = new(c), Position = new(0, y, 0), LightEnergy = energy, OmniRange = range, OmniAttenuation = 1.4f, ShadowEnabled = false, LightSpecular = 0 }; l.AddToGroup(LAMPS); o.AddChild(l); }
+    public const string LAMPS = "lampen";
 
     public static GoalV Goal(Node3D scene, Goal g)
     {
@@ -77,13 +78,13 @@ public static class Figures
             {
                 var m = Fl(y0 + 0.25f, y0 + 2.5f); v.H = 3.1f; Shape Half(int up) => Shape.Sphere(1.35f, 30, 12, 0, Mathf.Pi / 2).Map(q => { float k = 1 + 0.07f * Mathf.Cos(Mathf.Atan2(q.X, q.Z + 1.35f) * 22); return new(q.X * k, q.Y * 0.42f, q.Z * k); });
                 p.Add(Half(1), m, At(0, 0.72f, 0) * Scaled(1, -1, 1)).Add(Half(1), m, At(0, 1.5f, -0.62f, -0.95f)).Add(Shape.Cylinder(0.9f, 1.2f, 0.3f, 20), Gray, 0, 0.15f).Add(Shape.Sphere(0.42f, 22, 16), Lamp(new("fffbe8")), 0, 0.95f, 0.1f);
-                o.AddChild(Light("bfeaff", 3, 2.6f, 11)); break;
+                Glim(o, "bfeaff", 3, 2.6f, 11); break;
             }
             case "spring": // Brunnen mit drei Schalen
             {
                 var m = Fl(y0 + 0.1f, y0 + 2.9f); v.H = 3.6f;
                 p.Add(Shape.Lathe(new Vector2[] { new(0.01f, 0), new(1.4f, 0), new(1.46f, 0.55f), new(1.3f, 0.62f), new(1.2f, 0.4f), new(0.3f, 0.36f), new(0.22f, 1.2f), new(0.9f, 1.42f), new(0.94f, 1.6f), new(0.2f, 1.55f), new(0.15f, 2.2f), new(0.5f, 2.36f), new(0.52f, 2.5f), new(0.01f, 2.46f) }, 30), m).Add(Shape.Sphere(0.2f, 14, 10), Gray, 0, 2.68f);
-                o.AddChild(Light("ffe2a8", 3.6f, 4, 13)); break;
+                Glim(o, "ffe2a8", 3.6f, 4, 13); break;
             }
             case "bomb": // Farbbombe: runder Kessel mit Lunte
             {
