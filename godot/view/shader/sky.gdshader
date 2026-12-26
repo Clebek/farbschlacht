@@ -17,5 +17,5 @@ void fragment() {
 	c = mix(c, mix(vec3(1.0, 0.86, 0.55), vec3(1.0, 0.66, 0.30), smoothstep(0.0, 0.8, y)), fs_glow * 0.62);
 	float su = dot(p, normalize(vec3(26.0, 44.0, 18.0)));
 	c = mix(c, vec3(1.0, 0.97, 0.8), smoothstep(0.985 - 0.03 * fs_glow, 0.99 - 0.028 * fs_glow, su));
-	ALBEDO = lin(c);
+	SHOW(lin(c));
 }

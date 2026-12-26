@@ -3,4 +3,4 @@ shader_type spatial;
 render_mode unshaded;
 #include "common.gdshaderinc"
 uniform vec3 tint = vec3(1.0);
-void fragment() { ALBEDO = lin(COLOR.rgb * tint); }
+void fragment() { SHOW(lin(COLOR.rgb * tint)); }

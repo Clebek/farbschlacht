@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 #include "common.gdshaderinc"
+varying vec3 from_sky;
 uniform vec3 band[5];
 uniform vec4 level = vec4(-1.0);
 uniform vec2 range = vec2(0.0, 1.0);
@@ -13,7 +14,6 @@ void fragment() {
 	float l = min(min(abs(y - level.x), abs(y - level.y)), min(abs(y - level.z), abs(y - level.w)));
 	c = lin(c);
 	if (level.w > 0.02 && l < 0.012) c = mix(c, vec3(1.0), 0.6);
-	ALBEDO = c;
-	EMISSION = c * hemi(NORMAL, INV_VIEW_MATRIX);
+	LIT(c);
 }
 #include "toonlight.gdshaderinc"

@@ -2,8 +2,8 @@
 shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled;
 #include "common.gdshaderinc"
+varying vec3 from_sky;
 void fragment() {
-	ALBEDO = lin(COLOR.rgb);
-	EMISSION = ALBEDO * hemi(NORMAL, INV_VIEW_MATRIX);
+	LIT(lin(COLOR.rgb));
 }
 #include "toonlight.gdshaderinc"

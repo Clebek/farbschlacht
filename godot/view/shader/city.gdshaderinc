@@ -13,6 +13,7 @@ uniform sampler3D noise : filter_linear, repeat_enable;
 uniform sampler2D cells : filter_linear_mipmap, repeat_enable;
 uniform vec3 team[4];
 const int PER = 14;
+varying vec3 from_sky;
 varying float vao;
 varying vec3 vw;
 varying flat float vid;
@@ -90,7 +91,6 @@ void fragment() {
 #ifdef HOLE
 	if (!FRONT_FACING) col = vec3(0.60, 0.68, 0.82);
 #endif
-	ALBEDO = col * vao;
-	EMISSION = ALBEDO * hemi(NORMAL, INV_VIEW_MATRIX);
+	LIT(col * vao);
 }
-void light() { DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI; }
+void light() { SKYLIGHT; DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI; }

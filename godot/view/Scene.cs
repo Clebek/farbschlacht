@@ -24,6 +24,7 @@ public sealed partial class Scene : Node3D
             FogEnabled = true, FogMode = Godot.Environment.FogModeEnum.Depth, FogDepthBegin = 60, FogDepthEnd = 170, FogDepthCurve = 1, FogDensity = 1, FogSkyAffect = 0 };
         AddChild(new WorldEnvironment { Environment = env });
         sun = new DirectionalLight3D { ShadowEnabled = true, LightSpecular = 0, ShadowBias = 0.03f, ShadowNormalBias = 1.0f, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits, DirectionalShadowSplit1 = 0.22f, DirectionalShadowBlendSplits = false, DirectionalShadowFadeStart = 0.9f };
+        if (RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility") { sun.ShadowBias = 0.12f; sun.ShadowNormalBias = 2; } // ohne Vulkan sonst Streifen auf den Dächern
         AddChild(sun); sun.LookAtFromPosition(new Vector3(26, 44, 18) * K, new(0, 5, 0));
         AddChild(new MeshInstance3D { Mesh = Figures.MeshOf(Shape.Sphere(190, 24, 16), Mats.New("sky")), Position = new(MID, 0, MID), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         seaMat = Mats.New("sea"); sea = new MeshInstance3D { Mesh = Figures.MeshOf(Shape.Ring(0.001f, 188, 48), seaMat), Position = new(MID, 0, MID), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(sea);
