@@ -95,7 +95,7 @@ class SocketLink {
   close() { this.closed = true; clearInterval(this.timer); this.map.clear(); if (this.ws) this.ws.close(1000); }
 }
 // Adresse des eigenen Servers (wss://…). Leer: Die Browser verbinden sich direkt über WebRTC.
-const SERVER = '';
+const SERVER = 'wss://farbschlacht-server.farbschlacht-insel.workers.dev';
 const makeLink = () => { const s = window.FS_SERVER || SERVER; return s ? new SocketLink(s) : new PeerLink(window.FS_PEER); };
 window.PeerLink = PeerLink; window.Raum = { newCode, cleanCode, makeLink };
 })();

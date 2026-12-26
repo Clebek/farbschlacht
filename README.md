@@ -31,6 +31,8 @@ Reine Webseite ohne Build-Schritt. Lokal starten: `npx http-server .`
 ## Eigener Spielserver
 Der Ordner `server/` enthält einen kleinen Server, der die Nachrichten eines Raums weiterreicht. Er läuft im Gratis-Tarif von Cloudflare und kennt weder Spielregeln noch speichert er etwas.
 
+Die veröffentlichte Webseite nutzt `farbschlacht-server.farbschlacht-insel.workers.dev`. Für einen eigenen Server:
+
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/clebek/farbschlacht/tree/main/server)
 
 Danach die Adresse (`wss://farbschlacht-server.….workers.dev`) in `link.js` bei `SERVER` eintragen. Wer das Spiel unter einer anderen Webadresse anbietet, trägt sie in `server/src/index.js` bei `HOSTS` ein. Lokal starten: `cd server && npm install && npm run dev`.
