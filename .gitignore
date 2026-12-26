@@ -1,2 +1,6 @@
 node_modules/
 .wrangler/
+godot/.godot/
+godot/test/bin/
+godot/test/obj/
+godot/export/

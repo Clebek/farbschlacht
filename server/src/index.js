@@ -11,7 +11,8 @@ export default {
     if (u.pathname === '/') return new Response('Der Farbschlacht-Server läuft.', { headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' } });
     if (!m || !/^\d{1,4}$/.test(v) || !/^[a-z0-9]{8,40}$/.test(u.searchParams.get('id') || '')) return new Response('Nicht gefunden', { status: 404 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket erwartet', { status: 426 });
-    if (!HOSTS.test(req.headers.get('Origin') || '')) return new Response('Nicht erlaubt', { status: 403 });
+    const from = req.headers.get('Origin'); // Browser schicken ihn immer mit; das Godot-Programm hat keine Webadresse und lässt ihn weg
+    if (from !== null && !HOSTS.test(from)) return new Response('Nicht erlaubt', { status: 403 });
     return env.RAUM.get(env.RAUM.idFromName(v + '-' + m[1])).fetch(req);
   },
 };

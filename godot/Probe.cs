@@ -1,0 +1,38 @@
+#if DEBUG
+// Nur zum Prüfen (nicht in der fertigen Fassung): spielt selbst, springt in der Zeit und speichert Bilder.
+// Beispiel: godot --path godot -- --probe=menu,spiel@20,karte --ziel=/tmp/bilder
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Farbschlacht.Sim;
+
+namespace Farbschlacht;
+
+public sealed partial class Probe : Node
+{
+    readonly Main main; readonly Queue<string> plan; readonly string dir; int wait = 3; string name; double until;
+    public Probe() { } public Probe(Main m, string p, Dictionary<string, string> a) { main = m; plan = new(p.Split(',')); dir = a.GetValueOrDefault("ziel", "/tmp/bilder"); System.IO.Directory.CreateDirectory(dir); }
+    public override void _Process(double dt)
+    {
+        if (Time.GetTicksMsec() < until || wait-- > 0) return; if (name != null) { GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png"); GD.Print("Bild ", name); name = null; }
+        if (plan.Count == 0) { GetTree().Quit(); return; } name = plan.Dequeue(); wait = 3; if (name.StartsWith("warte@")) { until = Time.GetTicksMsec() + 1000.0 * name[6..].ToInt(); main.Walk(); } else main.Do(name);
+    }
+}
+public sealed partial class Main
+{
+    public void Walk() { keys.Add(Key.W); GD.Print($"{state} {match?.Role} Raum {link?.Code} {link?.Peers.Count} Fehler {link?.Error}, Zeit {game.T:0}, Farbe {string.Join(' ', game.Count.Select(c => Math.Round(c)))}, Punkte {string.Join(' ', game.Score)}, Sprünge {match?.Warps}, Reparaturen {match?.Repairs}"); }
+    /// <summary>Schritte wie „spiel@60“: Partie starten, wenn nötig, und bis Sekunde 60 vorspulen; die eigene Schnecke läuft von selbst.</summary>
+    public void Do(string what)
+    {
+        var p = what.Split('@'); double t = p.Length > 1 ? double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture) : 0; if (p[0] == "menu") return; if (state == "menu") Start();
+        if (p[0] == "pause") { Pause(true); return; } if (state == "pause") Pause(false); bool map = p[0] == "karte"; if (hud.Map != map) { hud.Map = map; view.Mode = map ? "map" : "play"; view.Snap = !map; }
+        double angle = 0; int n = 0; var w = System.Diagnostics.Stopwatch.StartNew(); int steps = 0;
+        while (state == "play" && !game.Over && game.T < t) { if (n++ % 25 == 0) angle += Random.Shared.NextDouble() * 1.6 - 0.7; keys.Clear(); keys.Add(Key.W); if (n % 400 > 330) keys.Add(Key.Space); view.Fwd = view.Fwd.Rotated(view.Up, (float)angle * 0.01f).Normalized(); Frame(0.05, 0.05); steps++; }
+        if (p[0] == "ende") while (state == "play") { if (!game.Over) { var L = game.W.Goals[0]; L.Amt[game.Human.Team] = game.Need(L); } Frame(0.05, 0.05); if (steps++ > 30000) break; }
+        if (p[0] is "ende" or "film") for (double q = 0; q < t; q += 0.05) Frame(0.05, 0.05);
+        if (state == "play") { var h = game.Human; GD.Print("LAGE ", new System.Text.Json.Nodes.JsonObject { ["n"] = what, ["f"] = h.Face, ["p"] = new System.Text.Json.Nodes.JsonArray(h.P[0], h.P[1], h.P[2]), ["h"] = new System.Text.Json.Nodes.JsonArray(h.H[0], h.H[1], h.H[2]), ["u"] = new System.Text.Json.Nodes.JsonArray(view.Up.X, view.Up.Y, view.Up.Z), ["w"] = new System.Text.Json.Nodes.JsonArray(view.Fwd.X, view.Fwd.Y, view.Fwd.Z) }.ToJsonString()); }
+        keys.Clear(); if (steps > 0) GD.Print($"{what}: {steps} Bilder, je {w.Elapsed.TotalMilliseconds / steps:0.00} ms Rechenzeit, Phase {game.Phase?.Id}, Zeit {game.T:0}, {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} Aufrufe, {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)} Dreiecke");
+    }
+}
+#endif
