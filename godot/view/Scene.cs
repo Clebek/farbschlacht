@@ -14,7 +14,7 @@ public sealed partial class Scene : Node3D
     public Vector3 Up = Vector3.Up, Fwd = Vector3.Right; public Film.Player Film;
     City city; SnailV[] snails; Node3D root; DirectionalLight3D sun; Godot.Environment env; MeshInstance3D sea, rain; ShaderMaterial seaMat; MultiMesh drops; readonly List<(Node3D o, float h)> block = new();
     readonly Random rnd = new(); float time, rainAmt, pRain, pHeat, hot, seaY, camD, lookT; Vector3 at; bool flew;
-    struct Drop { public Vector3 P, V; public float L, S; }
+    struct Drop { public Vector3 P, V; public Color C; public float L, S; }
     readonly Drop[] drop = new Drop[260]; int dropI;
 
     public override void _Ready()
@@ -26,8 +26,9 @@ public sealed partial class Scene : Node3D
         sun = new DirectionalLight3D { ShadowEnabled = true, LightSpecular = 0, ShadowBias = 0.03f, ShadowNormalBias = 1.0f, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits, DirectionalShadowSplit1 = 0.22f, DirectionalShadowBlendSplits = false, DirectionalShadowFadeStart = 0.9f };
         if (RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility") { sun.ShadowNormalBias = 2; env.FogEnabled = false; } // ohne Vulkan sonst Streifen auf den Dächern und doppelter Dunst in der Ferne
         AddChild(sun); sun.LookAtFromPosition(new Vector3(26, 44, 18) * K, new(0, 5, 0));
-        AddChild(new MeshInstance3D { Mesh = Figures.MeshOf(Shape.Sphere(190, 24, 16), Mats.New("sky")), Position = new(MID, 0, MID), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        seaMat = Mats.New("sea"); sea = new MeshInstance3D { Mesh = Figures.MeshOf(Shape.Ring(0.001f, 188, 48), seaMat), Position = new(MID, 0, MID), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(sea);
+        var sky = Mats.New("sky"); sky.RenderPriority = 100; // Himmel und Meer zuletzt, damit verdeckte Stellen nichts kosten
+        AddChild(new MeshInstance3D { Mesh = Figures.MeshOf(Shape.Sphere(190, 24, 16), sky), Position = new(MID, 0, MID), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        seaMat = Mats.New("sea"); seaMat.RenderPriority = 99; sea = new MeshInstance3D { Mesh = Figures.MeshOf(Shape.Ring(0.001f, 188, 48), seaMat), Position = new(MID, 0, MID), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(sea);
         Figures.Rocks(this); MakeDrops(); MakeRain();
     }
 
@@ -38,16 +39,16 @@ public sealed partial class Scene : Node3D
         city = new City(W); root.AddChild(city); for (int f = 0; f < W.NF; f++) city.Put(g.Own, g.Amt, g.Lev, f); g.Dirty.Clear();
         Goals = W.Goals.Select(x => Figures.Goal(root, x)).ToArray(); foreach (var v in Goals) block.Add((v.O, v.H)); foreach (var b in W.Bases) block.Add((Figures.Base(root, b), 2));
         snails = g.Snails.Select(s => Figures.Snail(root, s, s == g.Human)).ToArray(); for (int i = 0; i < drop.Length; i++) drop[i].L = 0;
-        rainAmt = 0; Mode = "orbit"; Orbit = 0.6f; Over = 0; seaY = (float)g.Sea; hot = pRain = pHeat = 0;
+        rainAmt = 0; Mode = "orbit"; Orbit = 0.6f; Over = 0; seaY = (float)g.Sea; hot = pRain = pHeat = 0; Apply();
     }
     /// <summary>Schnecke neu aufbauen, wenn Rolle oder eigene Schnecke wechselt.</summary>
     public void Redo(Snail s) { int i = Array.IndexOf(Game.Snails, s); snails[i].Root.QueueFree(); snails[i].Gull.O.QueueFree(); snails[i] = Figures.Snail(root, s, s == Game.Human); }
 
-    void MakeDrops() { drops = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = Figures.MeshOf(Shape.Sphere(0.11f, 8, 6), Mats.Toon) }; drops.InstanceCount = drop.Length; for (int i = 0; i < drop.Length; i++) { drops.SetInstanceColor(i, Colors.White); drops.SetInstanceTransform(i, new Transform3D(Basis.FromScale(Vector3.Zero), Vector3.Zero)); } AddChild(new MultiMeshInstance3D { Multimesh = drops, CustomAabb = new Aabb(-100, -50, -100, 400, 200, 400) }); }
+    void MakeDrops() { drops = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = Figures.MeshOf(Shape.Sphere(0.11f, 8, 6), Mats.Toon) }; drops.InstanceCount = drop.Length; drops.VisibleInstanceCount = 0; AddChild(new MultiMeshInstance3D { Multimesh = drops, CustomAabb = new Aabb(-100, -50, -100, 400, 200, 400) }); }
     public void Splash(Vector3 p, Vector3 n, Color c, int k, float pw = 1)
     {
         float R() => (float)rnd.NextDouble();
-        for (int i = 0; i < k; i++) { int j = dropI = (dropI + 1) % drop.Length; drop[j] = new Drop { P = p, V = new Vector3(R() - 0.5f, R() - 0.5f, R() - 0.5f) * 3.4f * pw + n * 2.6f * pw, L = 0.6f + R() * 0.4f, S = 0.5f + R() }; drops.SetInstanceColor(j, c); }
+        for (int i = 0; i < k; i++) { int j = dropI = (dropI + 1) % drop.Length; drop[j] = new Drop { P = p, V = new Vector3(R() - 0.5f, R() - 0.5f, R() - 0.5f) * 3.4f * pw + n * 2.6f * pw, L = 0.6f + R() * 0.4f, S = 0.5f + R(), C = c }; }
     }
     void MakeRain()
     {
@@ -127,10 +128,11 @@ public sealed partial class Scene : Node3D
         // Objekte und andere Schnecken ausblenden, die direkt vor der Kamera stehen
         foreach (var (o, h) in block) o.Visible = !Hides(o.Position, h, 1.75f); foreach (var v in Goals) if (v.Bomb != null && (v.Face < 0 || Film != null)) v.O.Visible = false;
         foreach (var v in snails) v.Root.Visible = Mode != "film" && (v.S == g.Human || !Hides(v.Root.Position, 0.7f, 0.7f));
-        for (int i = 0; i < drop.Length; i++) { ref var d = ref drop[i]; if (d.L <= 0) continue; d.L -= dt; d.V.Y -= 9 * dt; d.P += d.V * dt; drops.SetInstanceTransform(i, new Transform3D(Basis.FromScale(Vector3.One * (d.L > 0 ? d.S * Math.Min(1, d.L * 3) : 0)), d.P)); }
+        int alive = 0; for (int i = 0; i < drop.Length; i++) { ref var d = ref drop[i]; if (d.L <= 0) continue; d.L -= dt; d.V.Y -= 9 * dt; d.P += d.V * dt; if (d.L <= 0) continue; drops.SetInstanceColor(alive, d.C); drops.SetInstanceTransform(alive++, new Transform3D(Basis.FromScale(Vector3.One * d.S * Math.Min(1, d.L * 3)), d.P)); }
+        drops.VisibleInstanceCount = alive;
         rain.Visible = fk != null ? fk == "rain" : live && ph.Kind == "rain"; if (rain.Visible) rain.Position = Mode == "play" ? at : new(MID, 11, MID);
         if (Shake > 0) { Shake -= dt; Cam.Position += new Vector3((float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble() - 0.5f, 0) * 0.12f * Shake; }
-        float reach = Mode == "play" ? 70 : 170; if (sun.DirectionalShadowMaxDistance != reach) sun.DirectionalShadowMaxDistance = reach;
+        float reach = Mode == "play" ? one ? 42 : 70 : 170; if (sun.DirectionalShadowMaxDistance != reach) sun.DirectionalShadowMaxDistance = reach;
     }
     bool Hides(Vector3 p, float h, float r)
     {
@@ -212,27 +214,66 @@ public sealed partial class Scene : Node3D
     }
 
     // ---------- Grafikstufe ----------
-    record Level(int Lines, Viewport.Msaa Msaa, int Shadow); // Bildzeilen höchstens, Kantenglättung, Schattengröße (0: aus)
-    static readonly Dictionary<string, Level> LEVELS = new() { ["hoch"] = new(2160, Viewport.Msaa.Msaa4X, 4096), ["mittel"] = new(1080, Viewport.Msaa.Msaa2X, 2048), ["niedrig"] = new(720, Viewport.Msaa.Disabled, 0) };
-    static readonly Level[] AUTO = { new(1620, Viewport.Msaa.Msaa4X, 4096), new(1440, Viewport.Msaa.Msaa2X, 2048), new(1200, Viewport.Msaa.Msaa2X, 2048), new(1080, Viewport.Msaa.Msaa2X, 2048), new(900, Viewport.Msaa.Msaa2X, 2048), new(720, Viewport.Msaa.Disabled, 2048), new(600, Viewport.Msaa.Disabled, 0) };
-    string quality = "auto"; int q; float ms = 16, wait, since; (int q, float ms, int n)? trial;
+    // Bildzeilen höchstens, Kantenglättung, Schattengröße (0: aus), ein Schattenbereich statt zwei, einfache Muster
+    record Level(int Lines, Aa Aa, int Shadow, bool One = false, bool Plain = false);
+    enum Aa { Off, Fast, X2, X4 } // Fast: einmal über das fertige Bild, kostet kaum Speicherdurchsatz
+    static readonly Dictionary<string, Level> LEVELS = new() { ["hoch"] = new(2160, Aa.X4, 4096), ["mittel"] = new(1080, Aa.Fast, 2048), ["niedrig"] = new(720, Aa.Fast, 0), ["sparsam"] = new(720, Aa.Off, 0, true, true) };
+    static readonly Level[] AUTO = { new(1620, Aa.X4, 4096), new(1440, Aa.X2, 2048), new(1200, Aa.X2, 2048), new(1080, Aa.Fast, 2048), new(1080, Aa.Fast, 1536, true), new(900, Aa.Fast, 1536, true), new(900, Aa.Fast, 0), new(720, Aa.Fast, 0), new(720, Aa.Off, 0, true, true), new(600, Aa.Off, 0, true, true) };
+    const int SMALL = 5; // Anfang für Grafik, die im Prozessor steckt
+    string quality = "auto"; int q, best; float ms = 16, wait, since, calm; double gms; (int q, float ms, int n)? trial;
     public int AutoStep => q;
     Level Now => LEVELS.GetValueOrDefault(quality) ?? AUTO[q];
-    public void SetQuality(string k) { quality = k; q = 0; trial = null; since = 0; Apply(); }
+    public void SetQuality(string k) { quality = k; q = RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.IntegratedGpu ? SMALL : 0; best = 0; trial = null; since = calm = 0; Apply(); }
     float ScaleFor(Level l) => Math.Min(1, l.Lines / (float)Math.Max(1, GetWindow().Size.Y));
-    public void Apply()
+    public void Apply() => Use(Now);
+    void Use(Level l)
     {
-        var l = Now; var vp = GetViewport(); vp.Scaling3DScale = ScaleFor(l); vp.Msaa3D = l.Msaa; sun.ShadowEnabled = l.Shadow > 0;
-        if (l.Shadow > 0) RenderingServer.DirectionalShadowAtlasSetSize(l.Shadow, true);
+        if (l.Aa == Aa.Fast && RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility") l = l with { Aa = Aa.X2 }; // die schnelle Glättung gibt es nur mit Vulkan
+        var vp = GetViewport(); vp.Scaling3DScale = ScaleFor(l); vp.Msaa3D = l.Aa == Aa.X4 ? Viewport.Msaa.Msaa4X : l.Aa == Aa.X2 ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled; vp.ScreenSpaceAA = l.Aa == Aa.Fast ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
+        sun.ShadowEnabled = l.Shadow > 0; one = l.One; city?.Plain(l.Plain); foreach (var x in GetTree().GetNodesInGroup(Figures.LAMPS)) ((Node3D)x).Visible = !l.Plain; if (l.Shadow == 0) return;
+        sun.ShadowNormalBias = l.Shadow > 2048 && RenderingServer.GetCurrentRenderingMethod() != "gl_compatibility" ? 1 : 2.2f; // gröbere Schatten brauchen mehr Abstand, sonst Streifen
+        sun.DirectionalShadowMode = one ? DirectionalLight3D.ShadowMode.Orthogonal : DirectionalLight3D.ShadowMode.Parallel2Splits; RenderingServer.DirectionalShadowAtlasSetSize(l.Shadow, true);
         RenderingServer.DirectionalSoftShadowFilterSetQuality(l.Shadow > 2048 ? RenderingServer.ShadowQuality.SoftMedium : RenderingServer.ShadowQuality.SoftLow);
     }
-    // Automatik: läuft das Spiel nicht flüssig, sinkt die Qualität in kleinen Schritten. Hilft das nicht, liegt es nicht an der Grafikkarte, und alles bleibt scharf
+    bool one;
+    // Automatik: Reicht die Zeit der Grafikkarte nicht für 60 Bilder, sinkt die Qualität, bei großem Rückstand gleich um mehrere Stufen.
+    // Verrät die Grafikkarte ihre Zeit nicht, wird probiert: Hilft eine Stufe nicht, liegt es nicht an ihr, und alles bleibt scharf.
     public void TuneSpeed(float frame, double gpu)
     {
-        ms = ms * 0.96f + frame * 0.04f; since += frame; if (quality != "auto" || since < 4000 || (wait -= frame) > 0) return; bool slow = ms > 20.5f;
+        ms = ms * 0.96f + frame * 0.04f; gms = gms * 0.96 + gpu * 0.04; since += frame; if (quality != "auto" || since < 2500 || (wait -= frame) > 0) return;
+        if (gms > 0.5) { ByGpu(frame); return; } bool slow = ms > 20.5f;
         if (trial is { } t) { if (ms <= t.ms * 0.93f) trial = null; else { t.n++; trial = t; if (t.n >= 2) { q = t.q; trial = null; wait = 3e5f; Apply(); return; } } }
-        if (!slow || q >= AUTO.Length - 1 || (gpu > 0 && gpu < 9)) { if (!slow) trial = null; return; }
-        int old = q; do q++; while (q < AUTO.Length - 1 && ScaleFor(AUTO[q]) >= ScaleFor(AUTO[old]) && AUTO[q].Msaa == AUTO[old].Msaa && AUTO[q].Shadow == AUTO[old].Shadow); // Stufen überspringen, die an diesem Bildschirm nichts ändern
-        trial ??= (old, ms, 0); wait = 2500; Apply();
+        if (!slow || q >= AUTO.Length - 1) { if (!slow) trial = null; return; }
+        trial ??= (q, ms, 0); Go(Lower(q)); wait = 2500;
     }
+    void ByGpu(float frame)
+    {
+        if (ms > 17.6f && gms > 14 && q < AUTO.Length - 1) { best = q + 1; int n = gms > 34 ? 3 : gms > 22 ? 2 : 1, k = q; while (n-- > 0) k = Lower(k); Go(k); return; }
+        // Viel Luft: langsam wieder besser, aber nie zurück auf eine Stufe, die schon zu langsam war
+        calm = gms < 7 && ms < 17.6f ? calm + frame : 0; if (calm > 5000 && q > best) Go(q - 1);
+    }
+    void Go(int k) { q = k; calm = 0; wait = 1200; ms = 16; gms = 8; Apply(); GD.Print($"Grafik: Automatik Stufe {k}"); }
+    int Lower(int from) { int k = from; while (k < AUTO.Length - 1) { k++; if (ScaleFor(AUTO[k]) < ScaleFor(AUTO[from]) || AUTO[k] with { Lines = 0 } != AUTO[from] with { Lines = 0 }) break; } return k; } // Stufen überspringen, die an diesem Bildschirm nichts ändern
+    // ---------- Messlauf ----------
+    /// <summary>Zum Messen: Name einer Stufe, auch „auto5“, danach mit „-“ abgetrennt, was wegfällt oder sich ändert. Leer: wieder normal.</summary>
+    public void Try(string k)
+    {
+        GetViewport().Disable3D = false; city.Visible = true; foreach (var c in root.GetChildren()) if (c is Node3D x && x != city && hid.Remove(x)) x.Visible = true; if (k == "") { quality = before ?? quality; before = null; Apply(); return; }
+        before ??= quality; quality = "fest"; var p = k.Split('-'); var l = LEVELS.TryGetValue(p[0], out var y) ? y : AUTO[int.Parse(p[0][4..])];
+        foreach (string o in p.Skip(1)) switch (o)
+        {
+            case "schatten": l = l with { Shadow = 0 }; break; case "glatt": l = l with { Aa = Aa.Off }; break; case "muster": l = l with { Plain = true }; break; case "winzig": l = l with { Lines = 60 }; break;
+            case "3d": GetViewport().Disable3D = true; break; case "stadt": city.Visible = false; break;
+            case "figuren": foreach (var c in root.GetChildren()) if (c is Node3D x && x != city && x.Visible) { x.Visible = false; hid.Add(x); } break;
+        }
+        Use(l);
+    }
+    string before; readonly HashSet<Node3D> hid = new();
+#if DEBUG
+    public void Count()
+    {
+        var sum = new Dictionary<string, (long tri, int n)>(); void Walk(Node x, string g) { if (x is City) g = "stadt"; if (x is GeometryInstance3D m && m.IsVisibleInTree()) { Mesh me = (m as MeshInstance3D)?.Mesh ?? (m as MultiMeshInstance3D)?.Multimesh.Mesh; if (me != null) { long t = 0; for (int i = 0; i < me.GetSurfaceCount(); i++) { var a = me.SurfaceGetArrays(i); var ix = a[(int)Mesh.ArrayType.Index]; t += ix.VariantType == Variant.Type.Nil ? 0 : ix.AsInt32Array().Length / 3; } if (m is MultiMeshInstance3D mm) t *= mm.Multimesh.InstanceCount; string k = g + (g == "stadt" ? m.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly ? " schatten" : m.VisibilityRangeEnd > 0 ? " nah" : " fern" : m.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off ? " ohne Schatten" : " mit Schatten"); var o = sum.GetValueOrDefault(k); sum[k] = (o.tri + t, o.n + 1); } } foreach (var c in x.GetChildren()) Walk(c, x == this && c != root ? "umgebung" : g); }
+        Walk(this, "figuren"); foreach (var (k, v) in sum) GD.Print($"ZAHL {k}: {v.tri} Dreiecke in {v.n} Netzen");
+    }
+#endif
 }

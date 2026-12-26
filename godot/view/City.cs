@@ -32,6 +32,14 @@ public sealed partial class City : Node3D
     /// <summary>Nur geänderte Lagen an die Grafikkarte schicken.</summary>
     public int Upload() { int n = 0; for (int i = 0; i < data.Length; i++) if (stale[i]) { stale[i] = false; n++; images[i].SetData(SIDE, SIDE, false, Image.Format.Rgba8, data[i]); paint.UpdateLayer(images[i], i); } return n; }
 
+    // ---------- Grafikstufe ----------
+    static readonly Shader[] RICH = { Mats.Load("city"), Mats.Load("city_hole") }, PLAIN = { Mats.Load("city_plain"), Mats.Load("city_hole_plain") };
+    /// <summary>Einfachere Muster und schon in der Nähe weniger Dreiecke.</summary>
+    public void Plain(bool on)
+    {
+        var s = on ? PLAIN : RICH; if (solid.Shader == s[0]) return; solid.Shader = s[0]; hole.Shader = s[1]; float r = on ? 10 : FAR; foreach (var b in blocks) b.Near.VisibilityRangeEnd = b.Far.VisibilityRangeBegin = r;
+    }
+
     // ---------- Sichtloch ----------
     /// <summary>Blöcke zwischen Kamera und Schnecke bekommen das aufwendigere Material mit Sichtloch, alle anderen das schnelle.</summary>
     public void SightLine(bool on, Vector3 from, Vector3 to)

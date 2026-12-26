@@ -84,7 +84,7 @@ public sealed partial class Menu : Control
 
 public sealed partial class GfxRow : HBoxContainer
 {
-    static readonly (string k, string n)[] L = { ("auto", "Automatisch"), ("hoch", "Hoch"), ("mittel", "Mittel"), ("niedrig", "Niedrig") }; readonly List<Button> b = new(); readonly Settings set;
+    static readonly (string k, string n)[] L = { ("auto", "Automatisch"), ("hoch", "Hoch"), ("mittel", "Mittel"), ("niedrig", "Niedrig"), ("sparsam", "Sparsam") }; readonly List<Button> b = new(); readonly Settings set;
     public GfxRow() { } public GfxRow(Settings s, Action<string> pick) { set = s; AddThemeConstantOverride("separation", 8); foreach (var (k, n) in L) { var x = Kit.Wide(Kit.Button(n, () => { s.Gfx = k; s.Save(); pick(k); Repaint(); }, 14)); b.Add(x); AddChild(x); } Repaint(); }
     public void Repaint() { for (int i = 0; i < b.Count; i++) { bool on = set.Gfx == L[i].k; Kit.Paint(b[i], on ? Kit.Ink : Colors.White, on ? Colors.White : Kit.Ink, on); } }
 }

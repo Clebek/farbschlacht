@@ -115,7 +115,8 @@ public static class Mats
     public static Color Blend(Color a, Color b, float k) => a.SrgbToLinear().Lerp(b.SrgbToLinear(), k).LinearToSrgb();
     public static readonly Color[] MixD = Array.ConvertAll(Col, c => Dim(c, 0.55f)); // nächste Schicht auf einem schon fertigen Ziel
     public static Vector3 V(Color c) => new(c.R, c.G, c.B);
-    static ShaderMaterial Of(string name) => new() { Shader = GD.Load<Shader>($"res://view/shader/{name}.gdshader") };
+    static ShaderMaterial Of(string name) => new() { Shader = Load(name) };
+    public static Shader Load(string name) => GD.Load<Shader>($"res://view/shader/{name}.gdshader");
     public static readonly ShaderMaterial Toon = Of("toon"), Flat = Of("flat"), Ink = Of("ink");
     public static ShaderMaterial Fill(double y0, double y1) { var m = Of("fill"); m.SetShaderParameter("range", new Vector2((float)y0, (float)y1)); return m; }
     public static ShaderMaterial Cloth(Color c, bool wave = false) { var m = Of("cloth"); m.SetShaderParameter("col", V(c)); m.SetShaderParameter("wave", wave ? 1f : 0f); return m; }

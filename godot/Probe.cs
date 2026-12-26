@@ -12,15 +12,20 @@ namespace Farbschlacht;
 public sealed partial class Probe : Node
 {
     readonly Main main; readonly Queue<string> plan; readonly string dir; int wait = 3; string name; double until;
+    string cost; readonly List<double> frames = new(), all = new();
     public Probe() { } public Probe(Main m, string p, Dictionary<string, string> a) { main = m; plan = new(p.Split(',')); dir = a.GetValueOrDefault("ziel", "/tmp/bilder"); System.IO.Directory.CreateDirectory(dir); }
     public override void _Process(double dt)
     {
         if (Time.GetTicksMsec() < until || wait-- > 0) return; if (name != null) { GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png"); GD.Print("Bild ", name); name = null; }
-        if (plan.Count == 0) { GetTree().Quit(); return; } name = plan.Dequeue(); wait = 3; if (name.StartsWith("warte@")) { until = Time.GetTicksMsec() + 1000.0 * name[6..].ToInt(); main.Walk(); } else main.Do(name);
+        if (cost != null) { double g = RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()); frames.Add(g); all.Add(dt * 1000); if (frames.Count < 16) return; GD.Print($"KOSTEN {cost}: Grafik {frames.Skip(6).Order().ElementAt(5):0.0} ms, {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1000:0} Tsd. Dreiecke, {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} Aufrufe, Bild {all.Skip(6).Order().ElementAt(5):0.0} ms"); if (dir != "") GetViewport().GetTexture().GetImage().SavePng($"{dir}/k_{cost.Replace(':', '_')}.png"); cost = null; }
+        if (plan.Count == 0) { GetTree().Quit(); return; } name = plan.Dequeue(); wait = 3; if (name == "messlauf") { main.StartBench(); until = Time.GetTicksMsec() + 45000; return; } if (name == "zahlen") { main.Count(); name = null; return; } if (name.StartsWith("kosten:")) { cost = name[7..]; name = null; wait = 0; frames.Clear(); all.Clear(); main.Quality(cost); return; } if (name.StartsWith("warte@")) { until = Time.GetTicksMsec() + 1000.0 * name[6..].ToInt(); main.Walk(); } else main.Do(name);
     }
 }
 public sealed partial class Main
 {
+    public void Quality(string k) => view.Try(k);
+    public void StartBench() => ToggleBench();
+    public void Count() => view.Count();
     public void Walk() { keys.Add(Key.W); GD.Print($"{state} {match?.Role} Raum {link?.Code} {link?.Peers.Count} Fehler {link?.Error}, Zeit {game.T:0}, Farbe {string.Join(' ', game.Count.Select(c => Math.Round(c)))}, Punkte {string.Join(' ', game.Score)}, Sprünge {match?.Warps}, Reparaturen {match?.Repairs}, Rechnen {(js.Count > 0 ? js.Average() : 0):0.0} ms, langsamste {(js.Count > 0 ? js.Max() : 0):0.0} ms"); meterBox.Visible = true; js.Clear(); ms.Clear(); }
     /// <summary>Schritte wie „spiel@60“: Partie starten, wenn nötig, und bis Sekunde 60 vorspulen; die eigene Schnecke läuft von selbst.</summary>
     public void Do(string what)

@@ -104,6 +104,7 @@ public sealed partial class Main : Node
         {
             var c = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode; if (!k.Pressed) { keys.Remove(c); return; } if (k.Echo) { if (state == "play") GetViewport().SetInputAsHandled(); return; }
             if (c == Key.F11) { set.Full = !set.Full; set.Save(); GetWindow().Mode = set.Full ? Window.ModeEnum.Fullscreen : Window.ModeEnum.Windowed; return; } if (GetViewport().GuiGetFocusOwner() is LineEdit) return;
+            if (c == Key.F8 && (link == null || benchAt >= 0)) { ToggleBench(); return; } if (benchAt >= 0) return;
             if (c == Key.N && state != "menu") { snd.Mute = !snd.Mute; hud.Toast(snd.Mute ? "Ton aus" : "Ton an", DARK); } if (c == Key.F) { meterBox.Visible = !meterBox.Visible; ms.Clear(); js.Clear(); meterAt = 300; meter.Text = "Misst …"; }
             if (c is Key.Escape or Key.P) { if (state == "play") Pause(true); else if (state == "pause") Pause(false); return; } if (state != "play" || k.CtrlPressed || k.AltPressed || k.MetaPressed) return; GetViewport().SetInputAsHandled(); keys.Add(c); var h = game.Human; if (h == null) return;
             if (c == Key.Q) { if (game.W.BaseOf[h.Face] == h.Team) hud.Toast("An der Basis brauchst du keine Hilfe.", DARK); else if (h.Tank >= 6 && h.Lk) hud.Toast("Du kommst noch allein zurück.", DARK); else match.Help(); }
@@ -162,7 +163,7 @@ public sealed partial class Main : Node
     }
 
     // ---------- Schleife ----------
-    public override void _Process(double raw) { double a = Now; Frame(Math.Min(0.05, raw), Math.Min(0.1, raw)); if (raw < 0.4) { double gpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()); view.TuneSpeed((float)raw * 1000, gpu); Meter(raw * 1000, Now - a, gpu); } }
+    public override void _Process(double raw) { if (Bench(raw)) return; double a = Now; Frame(Math.Min(0.05, raw), Math.Min(0.1, raw)); if (raw < 0.4) { double gpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()); view.TuneSpeed((float)raw * 1000, gpu); Meter(raw * 1000, Now - a, gpu); } }
     public void Frame(double dt, double raw)
     {
         link?.Poll(); for (int i = closing.Count - 1; i >= 0; i--) { closing[i].l.Poll(); if (Now > closing[i].at) { closing[i].l.Close(); closing.RemoveAt(i); } }
@@ -183,5 +184,26 @@ public sealed partial class Main : Node
     {
         if (!meterBox.Visible) return; ms.Add(raw); js.Add(cpu); if (ms.Count > 300) { ms.RemoveAt(0); js.RemoveAt(0); } if ((meterAt -= raw) > 0) return; meterAt = 500; static double Top(List<double> l) => l.OrderDescending().ElementAt(l.Count / 100); var w = GetWindow().Size; float k = GetViewport().Scaling3DScale;
         meter.Text = string.Create(System.Globalization.CultureInfo.GetCultureInfo("de-DE"), $"{1000 / ms.Average():0} Bilder pro Sekunde\nBildabstand {ms.Average():0.0} ms, langsamste {Top(ms):0.0} ms\nRechnen {js.Average():0.0} ms, langsamste {Top(js):0.0} ms\nGrafikkarte {(gpu > 0 ? gpu.ToString("0.0") + " ms" : "nicht messbar")}\n{w.X * k:0} x {w.Y * k:0}, Grafik {set.Gfx}{(set.Gfx == "auto" ? " " + view.AutoStep : "")}\n{Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0} Aufrufe, {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1000:0} Tsd. Dreiecke\n{RenderingServer.GetVideoAdapterName()}"); meterBox.ResetSize();
+    }
+
+    // ---------- Messlauf (Taste F8) ----------
+    // Das Bild steht still, und jede Einstellung wird kurz gemessen. So zeigt sich auf einem fremden PC, welcher Teil bremst.
+    static readonly (string name, string what)[] BENCH = { ("Hoch", "hoch"), ("Hoch, ohne Kantenglättung", "hoch-glatt"), ("Hoch, ohne Schatten", "hoch-schatten"), ("Hoch, einfache Muster", "hoch-muster"), ("Mittel", "mittel"), ("Automatik 5", "auto5"), ("Niedrig", "niedrig"), ("Niedrig, ohne Kantenglättung", "niedrig-glatt"), ("Sparsam", "sparsam"), ("Sparsam, ohne Figuren", "sparsam-figuren"), ("Sparsam, ohne Stadt", "sparsam-stadt"), ("Sparsam, winzige Auflösung", "sparsam-winzig"), ("Nur Anzeigen, ohne 3D", "sparsam-3d") };
+    int benchAt = -1, benchN; double benchT, benchMs, benchGpu; readonly List<string> benchOut = new(); DisplayServer.VSyncMode vsync;
+    void ToggleBench()
+    {
+        if (benchAt >= 0) { view.Try(""); DisplayServer.WindowSetVsyncMode(vsync); benchAt = -1; meterBox.Visible = false; if (state == "pause") pause.Visible = true; return; }
+        if (state is not ("menu" or "play" or "pause")) return; if (state == "play") Pause(true); pause.Visible = false; vsync = DisplayServer.WindowGetVsyncMode(); DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); benchOut.Clear(); benchAt = 0; benchT = benchMs = benchGpu = benchN = 0; meterBox.Visible = true; view.Try(BENCH[0].what); BenchText();
+    }
+    bool Bench(double raw)
+    {
+        if (benchAt < 0) return false; if (benchAt >= BENCH.Length) return true; benchT += raw; if (benchT < 0.6) return true;
+        benchMs += raw * 1000; benchGpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()); benchN++; if (benchT < 1.8 || benchN < 5) return true;
+        benchOut.Add($"{BENCH[benchAt].name}: {benchMs / benchN:0.0} ms, Grafikkarte {benchGpu / benchN:0.0} ms"); benchT = benchMs = benchGpu = benchN = 0;
+        if (++benchAt < BENCH.Length) view.Try(BENCH[benchAt].what); BenchText(); return true;
+    }
+    void BenchText()
+    {
+        bool done = benchAt >= BENCH.Length; var w = GetWindow().Size; meter.Text = $"Messlauf {(done ? "fertig, F8 beendet ihn" : $"{benchAt + 1} von {BENCH.Length}, bitte warten")}\n{RenderingServer.GetVideoAdapterName()}, {RenderingServer.GetCurrentRenderingMethod()}, {w.X} x {w.Y}\n" + string.Join('\n', benchOut); meterBox.ResetSize(); if (done) GD.Print(meter.Text);
     }
 }
