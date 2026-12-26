@@ -4,7 +4,7 @@
 <meta name="description" content="Cartoon-Schnecken malen eine griechische Inselstadt an. Allein oder mit Freunden per Link.">
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head><body>
 <canvas id="c"></canvas>
 
@@ -25,6 +25,7 @@
   <div class="intro">
     <h1>Farbschlacht</h1>
     <p class="lead">Deine Spur ist Straße, Vorrat und Schwachstelle zugleich. Bring Farbe in die weiße Stadt und lass dir den Rückweg nicht abschneiden.</p>
+    <p id="soft" role="alert" hidden></p>
     <fieldset id="room"><legend>Mit Freunden spielen</legend>
       <label class="nm">Dein Name <input id="name" maxlength="14" autocomplete="off" spellcheck="false"></label>
       <div id="netOff"><button id="openRoom">Raum öffnen</button><form id="codeForm"><input id="code" maxlength="5" placeholder="Code" aria-label="Raumcode" autocomplete="off" spellcheck="false"><button>Beitreten</button></form></div>
@@ -33,6 +34,7 @@
     </fieldset>
     <fieldset><legend>Dein Team</legend><div class="pick" id="teams"></div></fieldset>
     <fieldset><legend>Deine Schnecke</legend><div class="pick" id="roles"></div></fieldset>
+    <fieldset><legend>Grafik</legend><div class="pick gfx"></div></fieldset>
     <button id="start" class="big" disabled>Lädt …</button>
     <p id="err" role="alert"></p>
     <details id="tune"><summary>Regeln einstellen</summary><div id="sliders"></div><button id="reset">Standardwerte</button></details>
@@ -48,24 +50,25 @@
       <li>Farbbomben tauchen immer wieder woanders auf. Wer den letzten Rest einfüllt, färbt den ganzen Umkreis.</li>
       <li><kbd>Q</kbd> ruft Hilfe, wenn du festsitzt. <kbd>R</kbd> bringt dich langsam zur Basis zurück.</li>
       <li>Im Finale füllen eure Punkte den Leuchtturm vor. Dann zählt nur noch: Wer ihn zuerst voll hat, gewinnt.</li>
-      <li><kbd>M</kbd> zeigt die Stadt von oben, <kbd>N</kbd> schaltet den Ton um.</li>
+      <li><kbd>M</kbd> zeigt die Stadt von oben, <kbd>N</kbd> schaltet den Ton um, <kbd>F</kbd> zeigt, wie flüssig das Spiel läuft.</li>
     </ul>
     <p class="cost">Eigene Spur: gratis und schnell. Weißer Boden: 1 Farbe pro Schritt. Fremde Farbe sperrt den Weg: Durch kommst du nur, wenn du sie übermalst, je nach Dicke für <span id="overTxt"></span> Farbe pro Schritt.</p>
   </div>
 </main>
 
+<pre id="meter" hidden></pre>
 <div id="load" class="sheet" hidden><div><h2>Du steigst ein …</h2><p id="loadTxt">Die bemalte Stadt wird übertragen.</p><button id="cancel">Abbrechen</button></div></div>
-<div id="pause" class="sheet" hidden><div><h2 id="pauseH">Pause</h2><p id="pauseTxt" hidden>Die Partie läuft für die anderen weiter.</p><button id="resume" class="big">Weiter</button><button id="quit">Partie beenden</button></div></div>
+<div id="pause" class="sheet" hidden><div><h2 id="pauseH">Pause</h2><p id="pauseTxt" hidden>Die Partie läuft für die anderen weiter.</p><p>Grafik</p><div class="pick gfx"></div><button id="resume" class="big">Weiter</button><button id="quit">Partie beenden</button></div></div>
 <div id="end" hidden><h2 id="endTitle"></h2><div id="endRows"></div><p id="endNote"></p><button id="again" class="big">Weiter</button><button id="replay">Zeitraffer noch einmal</button></div>
 <div id="winner" hidden></div>
 <div id="reel" hidden><b>So wurde die Insel bunt</b><span id="reelTxt"></span><div id="reelBar"></div><button id="skip">Überspringen</button></div>
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/peerjs.min.js"></script>
-<script src="sim.js?v=5"></script>
-<script src="film.js?v=5"></script>
-<script src="net.js?v=5"></script>
-<script src="link.js?v=5"></script>
-<script src="view.js?v=5"></script>
-<script src="main.js?v=5"></script>
+<script src="sim.js?v=6"></script>
+<script src="film.js?v=6"></script>
+<script src="net.js?v=6"></script>
+<script src="link.js?v=6"></script>
+<script src="view.js?v=6"></script>
+<script src="main.js?v=6"></script>
 </body></html>

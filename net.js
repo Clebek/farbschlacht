@@ -248,7 +248,7 @@ class Match {
     const G = this.game; this.moved = null;
     if (G) {
       this.receive(); if (this.moved) return true;
-      if (this.role === 'host') { this.hear(); if (!G.over) { this.seats(); this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= 1 / 60 && !G.over) { this.acc -= 1 / 60; G.step(1 / 60); } this.collect(); } }
+      if (this.role === 'host') { this.hear(); if (!G.over) { this.seats(); this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= 1 / 60 && !G.over) { this.acc -= 1 / 60; G.mark(); G.step(1 / 60); } this.collect(); } }
       else { this.play(dt); if (this.role === 'client') this.watchHost(); }
       this.names();
     }
