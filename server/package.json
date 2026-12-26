@@ -1,0 +1,7 @@
+{
+  "name": "farbschlacht-server",
+  "private": true,
+  "description": "Kleiner Vermittlungsserver für Farbschlacht: reicht Nachrichten zwischen den Mitspielern eines Raums weiter.",
+  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}

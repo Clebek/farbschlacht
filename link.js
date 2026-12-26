@@ -1,10 +1,12 @@
-// Farbschlacht: Verbindung zwischen den Browsern über WebRTC (PeerJS). Kein eigener Server nötig.
+// Farbschlacht: Verbindung zwischen den Browsern. Zwei Wege mit gleicher Schnittstelle: PeerLink (WebRTC über PeerJS, ohne
+// eigenen Server) und SocketLink (über den kleinen Server aus dem Ordner server/). Welcher gilt, entscheidet SERVER ganz unten.
+// Ändert sich das Protokoll in net.js, PROTO hochzählen: Dann treffen sich nur Spieler mit derselben Fassung.
 //
-// Jeder ist direkt mit jedem verbunden. Der Raumcode ist eine zusätzliche Kennung, die "Tür": Wer sie hält, nennt
+// PeerLink: Jeder ist direkt mit jedem verbunden. Der Raumcode ist eine zusätzliche Kennung, die "Tür": Wer sie hält, nennt
 // Neuen die Anwesenden. Geht die Person, übernimmt jemand anderes die Tür. Schnittstelle siehe Kopf von net.js.
 (function () {
 'use strict';
-const PRE = 'farbschlacht-v4-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX = 12;
+const PROTO = 4, PRE = `farbschlacht-v${PROTO}-`, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX = 12;
 const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), v => ABC[v % ABC.length]).join('');
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -73,5 +75,27 @@ class PeerLink {
   }
   close() { this.closed = true; clearInterval(this.timer); for (const c of this.conns.values()) c.close(); this.conns.clear(); this.map.clear(); if (this.door) this.door.destroy(); if (this.peer) this.peer.destroy(); }
 }
-window.PeerLink = PeerLink; window.Raum = { newCode, cleanCode };
+// ---------- Weg über einen eigenen kleinen Server (Ordner server/): normale verschlüsselte Webverbindung, braucht kein WebRTC ----------
+class SocketLink {
+  constructor(server) { this.server = server.replace(/\/$/, ''); this.id = Array.from(crypto.getRandomValues(new Uint8Array(12)), v => (v % 36).toString(36)).join(''); this.map = new Map(); this.sq = 0; this.last = null; this.closed = false; this.onstate = () => {}; }
+  peers() { return this.map; }
+  open(create) {
+    return new Promise((ok, no) => {
+      const ws = new WebSocket(`${this.server}/raum/${this.code}?v=${PROTO}&id=${this.id}${create ? '&neu=1' : ''}`), t = setTimeout(() => { ws.close(); no({ type: 'server' }); }, 10000); let on = false;
+      ws.onmessage = e => { const m = String(e.data), i = m.indexOf('|'), from = m.slice(0, i), d = m.slice(i + 1); if (from === '!da') { clearTimeout(t); on = true; this.ws = ws; if (this.closed) ws.close(); else if (this.last) ws.send(this.last); ok(); } else if (from === '!weg') { if (this.map.delete(d)) this.onstate(); } else this.take(from, d); };
+      ws.onclose = e => { clearTimeout(t); if (!on) return no({ type: e.code === 4404 ? 'nobody' : e.code === 4429 ? 'full' : 'server' }); if (this.ws === ws) { this.ws = null; if (!this.closed && e.code !== 4409) this.again(); } };
+    });
+  }
+  async enter(code, create) { this.code = code; await this.open(create); this.timer = setInterval(() => this.care(), 1000); }
+  async again() { for (let i = 0; !this.closed && !this.ws; i++) { await wait(Math.min(8000, 400 * 2 ** i)); if (this.closed || this.ws) return; try { await this.open(true); } catch (e) {} } }
+  take(id, d) { let m; try { m = JSON.parse(d); } catch (e) { return; } if (!m || typeof m.s !== 'number' || !m.d || typeof m.d !== 'object') return; const o = this.map.get(id); if (o && m.s <= o.rx) return; this.map.set(id, { data: m.d, at: performance.now(), rx: m.s }); if (!o) this.onstate(); }
+  send() { this.sent = performance.now(); const w = this.ws; if (w && w.readyState === 1 && w.bufferedAmount < 30000) w.send(this.last); }
+  set(d) { this.last = JSON.stringify({ s: ++this.sq, d }); this.send(); }
+  care() { const now = performance.now(); if (this.last && now - this.sent > 900) { const m = JSON.parse(this.last); m.s = ++this.sq; this.last = JSON.stringify(m); this.send(); } for (const [id, p] of this.map) if (now - p.at > 10000) { this.map.delete(id); this.onstate(); } }
+  close() { this.closed = true; clearInterval(this.timer); this.map.clear(); if (this.ws) this.ws.close(1000); }
+}
+// Adresse des eigenen Servers (wss://…). Leer: Die Browser verbinden sich direkt über WebRTC.
+const SERVER = 'wss://farbschlacht-server.farbschlacht-insel.workers.dev';
+const makeLink = () => { const s = window.FS_SERVER || SERVER; return s ? new SocketLink(s) : new PeerLink(window.FS_PEER); };
+window.PeerLink = PeerLink; window.Raum = { newCode, cleanCode, makeLink };
 })();
