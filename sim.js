@@ -357,7 +357,7 @@ class Game {
     const i = q - f * SS, w = WGT[i], o = this.own[q];
     if (this.amt[q] >= 128) { this.area[f * NT + o] -= w; this.tot[f] -= w; this.count[o] -= w; this.lvl[f] -= w * this.lev[q]; }
     this.own[q] = t; this.amt[q] = a; this.lev[q] = l; if (a >= 128) { this.area[f * NT + t] += w; this.tot[f] += w; this.count[t] += w; this.lvl[f] += w * l; }
-    this.fresh.add(f); this.dirty.add(f); this.chg[f >> 5] = this.t; if (this.net && !this.quiet) this.net.add(f);
+    this.fresh.add(f); this.dirty.add(f); if (this.film) this.film.add(f); this.chg[f >> 5] = this.t; if (this.net && !this.quiet) this.net.add(f);
   }
   near4(f, r, x, y, z) { // Felder rund um einen Punkt
     const W = this.W, b = this.bf; let n = 1; b[0] = f;

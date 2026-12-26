@@ -138,6 +138,7 @@ class Match {
       const d = p.data; if (!d || d.j !== this.g || H.seen.get(id) === p.rx) continue; H.seen.set(id, p.rx);
       if (Array.isArray(d.m)) for (const n of d.m.slice(0, 40)) { const l = H.log.get(n); if (l) { l.forEach(f => H.fix.add(f)); H.log.delete(n); } }
       if (Array.isArray(d.q)) for (const b of d.q.slice(0, 60)) { if (!(b >= 0 && b * BLOCK < nF) || b % 1 || G.t - (H.fixAt.get(b) ?? -9) < 1.2) continue; H.fixAt.set(b, G.t); this.stats.repair++; for (let f = b * BLOCK; f < Math.min(nF, (b + 1) * BLOCK); f++) H.fix.add(f); }
+      if (Array.isArray(d.f)) (H.film ??= new Map()).set(id, d.f); // Anfrage nach dem Anfang des Zeitraffers
       const s = G.snails.find(x => x.peer === id), i = d.i; if (!s || !s.human || !i || typeof i !== 'object') continue;
       if (Array.isArray(i.a)) { if (!s.acts) s.acts = i.a.slice(); if (i.a[0] > s.acts[0]) G.callHelp(s); if (i.a[1] > s.acts[1]) { if (s.port > 0) s.port = 0; else G.startPort(s); } s.acts = i.a.slice(); }
       s.act = !!(i.f & 1); if (i.w !== s.w || !Array.isArray(i.p) || !(i.n >= 0)) continue;
@@ -161,7 +162,8 @@ class Match {
     pk.S = { p: G.pi, l: R2(G.left), u: R2(G.dur), o: G.over ? 1 : 0, L: G.lightOk ? 1 : 0, c: G.score, x: G.stats.coop, y: G.stats.rescue, z: Math.round(G.stats.washed), T: G.over ? G.total : 0,
       s: G.snails.map(s => { const [u, v] = G.W.uv(s.face, s.p); return [s.face, Math.round(u * 500), Math.round(v * 500), ...s.h.map(x => Math.round(x * 50)), Math.round(s.tank * 10), (s.moving ? 1 : 0) | (s.distress ? 2 : 0) | (s.human ? 4 : 0) | (s.thick ? 8 : 0) | s.giving << 4 | (s.lk ? 64 : 0) | (s.slow > 0 ? 128 : 0), R2(s.port), RK.indexOf(s.role), MODES.indexOf(s.mode), s.mate ? G.snails.indexOf(s.mate) : -1, s.w, s.ack, s.peer]; }),
       a: G.W.goals.map(g => [...g.amt.map(v => Math.round(v * 10)), g.owner, g.done ? 1 : 0]) };
-    pk.E = H.ev.map(e => [e[0], R2(e[1]), ...e.slice(2)]); return pk;
+    pk.E = H.ev.map(e => [e[0], R2(e[1]), ...e.slice(2)]);
+    if (G.film && H.film && H.film.size) { const [id, q] = H.film.entries().next().value; H.film.delete(id); pk.f = G.film.serve(q[0], q[1], this.now()); } return pk;
   }
 
   // ---------- Mitspielen ----------
@@ -184,6 +186,7 @@ class Match {
       if (this.lastN !== null) for (let n = Math.max(this.lastN + 1, h.n - 20); n < h.n; n++) this.miss.push([n, 6]); if (this.lastN === null || h.n >= this.lastN) { if (h.d && this.lastN !== null && h.n === this.lastN) h.d = null; this.lastN = h.n; }
       this.buf.push(h); if (this.buf.length > 60) this.buf.shift(); if (first) this.lastE = this.lastE && this.lastE > 0 && !this.fresh ? this.lastE : (h.E.length ? h.E[h.E.length - 1][0] : 0);
       this.fresh = false; const nB = Math.ceil(G.W.nF / BLOCK), t = G.t; for (let i = 1; i < h.hs.length; i++) { const k = (h.hs[0] + i - 1) % nB; if (h.hs[i] < 0) continue; if (t - G.chg[k] < 0.8) continue; if (hashBlock(G, k) === h.hs[i]) this.want.delete(k); else this.want.set(k, now); }
+      if (h.f && G.film) G.film.receive(h.f);
       this.own(h);
     } catch (e) { if (!this.warned) { this.warned = true; console.warn('Paket verworfen', e); } }
   }
@@ -258,7 +261,7 @@ class Match {
     if (G && this.role === 'host' && (this.visible || force)) d.h = this.packet(); else if (this.farewell) { if (this.now() < this.farewell.until) d.h = this.farewell.h; else this.farewell = null; }
     if (G && this.role === 'client') {
       const s = this.snail; if (s && this.warpW >= 0) { const P = this.mine.filter(m => m.sq > s.ack), p = []; for (const m of P.slice(0, 110)) p.push(m.f, m.u, m.v, m.fl); const last = P.length ? P[Math.min(P.length, 110) - 1].sq : this.sq; d.i = { w: this.warpW, n: last, p, h: s.h.map(v => Math.round(v * 100)), f: s.act ? 1 : 0, a: this.act }; } else d.i = { w: -1, a: this.act };
-      if (this.miss.length) { d.m = this.miss.map(m => m[0]).slice(0, 40); this.miss.forEach(m => m[1]--); this.miss = this.miss.filter(m => m[1] > 0); } if (this.want.size) d.q = [...this.want.keys()].slice(0, 60);
+      if (this.miss.length) { d.m = this.miss.map(m => m[0]).slice(0, 40); this.miss.forEach(m => m[1]--); this.miss = this.miss.filter(m => m[1] > 0); } const fw = G.film && this.want.size < 6 && G.film.want(); if (fw) d.f = fw; if (this.want.size) d.q = [...this.want.keys()].slice(0, 60);
     }
     this.stats.tx++; this.link.set(d);
   }

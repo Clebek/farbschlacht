@@ -1,7 +1,7 @@
 // Farbschlacht: Eingabe, Anzeige, Ton und Spielschleife
 {
 const $ = i => document.getElementById(i), { Game, RULES, ROLES, TEAMS, MIX, ALL } = Sim, el = (c, h = '') => { const d = document.createElement('div'); d.className = c; d.innerHTML = h; return d; };
-let view, game, match = null, link = null, state = 'menu', acc = 0, last = 0, mute = false, map = false;
+let view, game, film = null, match = null, link = null, state = 'menu', acc = 0, last = 0, mute = false, map = false;
 const keys = new Set();
 
 // ---------- Einstellungen ----------
@@ -37,16 +37,17 @@ const shared = () => !!link && link.peers().size > 0;
 function newMatch() { match = new Net.Match(link || Net.solo(), set); match.on.seat = (s, name) => { if (!view || view.game !== match.game) return; if (!name) view.redo(s); if (s === game.human) { view.snap = true; $('hud').style.setProperty('--t', COL[s.team]); } if (state !== 'menu') buildHud(); }; }
 function start() {
   try { ac = ac || new (window.AudioContext || webkitAudioContext)(); ac.resume(); } catch (e) {}
-  const r = link && match.running(); if (r) enter(r); else { if (!match) newMatch(); game = match.start(rules()); view.load(game); begin(); } lock();
+  const r = link && match.running(); if (r) enter(r); else { if (!match) newMatch(); game = match.start(rules()); film = new Film(game); view.load(game); begin(); } lock();
 }
-function enter(r) { game = match.join(r); skip.add(r.h.g); view.load(game); view.mode = 'orbit'; state = 'load'; loadT = 0; $('menu').hidden = $('end').hidden = $('hud').hidden = $('pause').hidden = true; $('load').hidden = false; $('loadTxt').textContent = 'Die bemalte Stadt wird übertragen.'; }
+function enter(r) { game = match.join(r); film = new Film(game, true); skip.add(r.h.g); view.load(game); view.mode = 'orbit'; state = 'load'; loadT = 0; $('menu').hidden = $('end').hidden = $('hud').hidden = $('pause').hidden = true; $('load').hidden = false; $('loadTxt').textContent = 'Die bemalte Stadt wird übertragen.'; }
 function begin() {
+  reel = null; $('reel').hidden = $('winner').hidden = true;
   skip.add(match.g); view.mode = 'play'; view.snap = true; view.up.set(0, 1, 0); view.fwd.set(...game.human.h); if (Math.abs(view.fwd.y) > 0.9) view.fwd.set(1, 0, 0); view.pitch = 0.5; map = false; state = 'play'; tut = 0; tutT = 0; hintT = 0; hadLock = false;
   $('menu').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = true; $('hud').hidden = false; $('hud').style.setProperty('--t', COL[game.human.team]); $('toasts').innerHTML = ''; $('net').hidden = !link; buildHud(); canvasFocus();
 }
 const canvasFocus = () => { if (document.activeElement) document.activeElement.blur(); };
 function pause(on) { if (on && state === 'play') { state = 'pause'; $('pauseH').textContent = shared() ? 'Menü' : 'Pause'; $('pauseTxt').hidden = !shared(); $('quit').textContent = shared() ? 'Partie verlassen' : 'Partie beenden'; $('pause').hidden = false; keys.clear(); mouse = false; if (document.pointerLockElement) document.exitPointerLock(); } else if (!on && state === 'pause') { state = 'play'; $('pause').hidden = true; canvasFocus(); lock(); } }
-function menu() { if (match && match.game) match.leave(); if (!link) match = null; state = 'menu'; if (document.pointerLockElement) document.exitPointerLock(); $('menu').hidden = false; $('hud').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = true; game = demoGame(); view.load(game); drawMenu(); lobbyT = 0; }
+function menu() { if (match && match.game) match.leave(); if (!link) match = null; state = 'menu'; if (document.pointerLockElement) document.exitPointerLock(); $('menu').hidden = false; $('hud').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = $('reel').hidden = $('winner').hidden = true; reel = null; film = null; game = demoGame(); view.load(game); drawMenu(); lobbyT = 0; }
 $('start').onclick = start; $('again').onclick = menu; $('resume').onclick = () => pause(false); $('quit').onclick = $('cancel').onclick = menu;
 
 // ---------- Raum ----------
@@ -73,8 +74,18 @@ function finish() {
   const s = game.score, o = game.ranking(), L = game.W.goals[0], full = game.need(L), me = game.human.team; $('endTitle').textContent = o[0] === me ? 'Gewonnen! Die Stadt leuchtet.' : `Team ${TEAMS[o[0]].name} gewinnt.`;
   $('endRows').innerHTML = o.map(t => `<div class="er" style="--t:${COL[t]}"><b>${TEAMS[t].name}</b><div><i style="width:0" data-w="${Math.min(100, L.amt[t] / full * 100)}"></i></div><span>${Math.min(100, Math.floor(L.amt[t] / full * 100 + 0.01))} %, ${s[t]} Punkte</span></div>`).join('');
   $('endNote').textContent = `Koop-Events geschafft: ${game.stats.coop} von 2. Rettungen: ${game.stats.rescue}. Vom Regen abgewaschen: ${Math.round(game.stats.washed)} Felder.`;
-  tune(o[0] === me ? [0, 4, 7, 12, 16] : [7, 4, 0]); setTimeout(() => { if (state !== 'end') return; $('end').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.er i').forEach(i => i.style.width = i.dataset.w + '%'))); }, 2600);
+  tune(o[0] === me ? [0, 4, 7, 12, 16] : [7, 4, 0]); $('winner').textContent = $('endTitle').textContent; $('winner').style.setProperty('--t', COL[o[0]]); $('winner').hidden = false; reel = { wait: 3.2 };
 }
+// Zeitraffer: erst der Sieg, dann die ganze Partie von oben, dann der Endstand
+let reel = null; const REEL = 15;
+function roll() { $('winner').hidden = $('end').hidden = true; film.tick(true); const p = film.player(); reel = { p, k: 0 }; view.startFilm(p); $('reel').hidden = false; $('reelBar').innerHTML = TEAMS.map((t, i) => `<i style="background:${COL[i]}"></i>`).join(''); }
+function results() { reel = null; $('reel').hidden = $('winner').hidden = true; view.stopFilm(); view.mode = 'end'; view.over = 0.6; $('end').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.er i').forEach(i => i.style.width = i.dataset.w + '%'))); }
+function reelStep(dt) {
+  if (!reel) return; if (reel.wait) { if ((reel.wait -= dt) <= 0) roll(); return; }
+  reel.k += dt; const p = reel.p, f = Math.min(1, reel.k / REEL), s = view.showFilm(Math.ceil(f * p.length)); if (s) { const m = Math.floor(s.t / 60), sec = String(Math.floor(s.t % 60)).padStart(2, '0'), ph = Sim.PHASES[s.pi]; $('reelTxt').textContent = `${m}:${sec}  ${ph ? ph.title : 'Geschafft!'}`; const all = Math.max(1, s.c.reduce((a, b) => a + b, 0)); [...$('reelBar').children].forEach((e, i) => { e.style.width = s.c[i] / all * 100 + '%'; }); }
+  if (reel.k > REEL + 2) results();
+}
+$('skip').onclick = () => results(); $('replay').onclick = roll;
 
 // ---------- Eingabe ----------
 let mouse = false, drag = false;
@@ -214,7 +225,7 @@ function frame(dt, raw = dt) {
     else if (!game.human) { menu(); say('Dein Platz ist nicht mehr frei.'); return; }
   }
   if (state === 'load') game.events.length = 0; else events(); if (game.over && (state === 'play' || state === 'pause')) { $('pause').hidden = true; finish(); } if (game.over && state === 'menu') { game = demoGame(); view.load(game); }
-  view.update(dt); view.cam.updateMatrixWorld(); if (state === 'play' || state === 'pause') hud(dt); view.render();
+  if (film && film.g === game && !(reel && reel.p)) film.tick(); reelStep(dt); view.update(dt); view.cam.updateMatrixWorld(); if (state === 'play' || state === 'pause') hud(dt); view.render();
 }
 function loop(t) { const raw = t - last || 16, dt = Math.min(0.05, raw / 1000); last = t; if (!window.__stop) { if (raw < 400) view.tuneSpeed(raw); frame(dt, Math.min(0.1, raw / 1000)); } requestAnimationFrame(loop); }
 drawMenu();
