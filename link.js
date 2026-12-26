@@ -4,7 +4,7 @@
 // Neuen die Anwesenden. Geht die Person, übernimmt jemand anderes die Tür. Schnittstelle siehe Kopf von net.js.
 (function () {
 'use strict';
-const PRE = 'farbschlacht-v3-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX = 12;
+const PRE = 'farbschlacht-v4-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX = 12;
 const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), v => ABC[v % ABC.length]).join('');
 const wait = ms => new Promise(r => setTimeout(r, ms));

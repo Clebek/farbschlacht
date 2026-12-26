@@ -1,7 +1,7 @@
 // Farbschlacht: Eingabe, Anzeige, Ton und Spielschleife
 {
 const $ = i => document.getElementById(i), { Game, RULES, ROLES, TEAMS, MIX, ALL } = Sim, el = (c, h = '') => { const d = document.createElement('div'); d.className = c; d.innerHTML = h; return d; };
-let view, game, match = null, link = null, state = 'menu', acc = 0, last = 0, mute = false, map = false;
+let view, game, film = null, match = null, link = null, state = 'menu', acc = 0, last = 0, mute = false, map = false;
 const keys = new Set();
 
 // ---------- Einstellungen ----------
@@ -37,16 +37,17 @@ const shared = () => !!link && link.peers().size > 0;
 function newMatch() { match = new Net.Match(link || Net.solo(), set); match.on.seat = (s, name) => { if (!view || view.game !== match.game) return; if (!name) view.redo(s); if (s === game.human) { view.snap = true; $('hud').style.setProperty('--t', COL[s.team]); } if (state !== 'menu') buildHud(); }; }
 function start() {
   try { ac = ac || new (window.AudioContext || webkitAudioContext)(); ac.resume(); } catch (e) {}
-  const r = link && match.running(); if (r) enter(r); else { if (!match) newMatch(); game = match.start(rules()); view.load(game); begin(); } lock();
+  const r = link && match.running(); if (r) enter(r); else { if (!match) newMatch(); game = match.start(rules()); film = new Film(game); view.load(game); begin(); } lock();
 }
-function enter(r) { game = match.join(r); skip.add(r.h.g); view.load(game); view.mode = 'orbit'; state = 'load'; loadT = 0; $('menu').hidden = $('end').hidden = $('hud').hidden = $('pause').hidden = true; $('load').hidden = false; $('loadTxt').textContent = 'Die bemalte Stadt wird übertragen.'; }
+function enter(r) { game = match.join(r); film = new Film(game, true); skip.add(r.h.g); view.load(game); view.mode = 'orbit'; state = 'load'; loadT = 0; $('menu').hidden = $('end').hidden = $('hud').hidden = $('pause').hidden = true; $('load').hidden = false; $('loadTxt').textContent = 'Die bemalte Stadt wird übertragen.'; }
 function begin() {
+  reel = null; boomT = -99; $('reel').hidden = $('winner').hidden = true;
   skip.add(match.g); view.mode = 'play'; view.snap = true; view.up.set(0, 1, 0); view.fwd.set(...game.human.h); if (Math.abs(view.fwd.y) > 0.9) view.fwd.set(1, 0, 0); view.pitch = 0.5; map = false; state = 'play'; tut = 0; tutT = 0; hintT = 0; hadLock = false;
   $('menu').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = true; $('hud').hidden = false; $('hud').style.setProperty('--t', COL[game.human.team]); $('toasts').innerHTML = ''; $('net').hidden = !link; buildHud(); canvasFocus();
 }
 const canvasFocus = () => { if (document.activeElement) document.activeElement.blur(); };
 function pause(on) { if (on && state === 'play') { state = 'pause'; $('pauseH').textContent = shared() ? 'Menü' : 'Pause'; $('pauseTxt').hidden = !shared(); $('quit').textContent = shared() ? 'Partie verlassen' : 'Partie beenden'; $('pause').hidden = false; keys.clear(); mouse = false; if (document.pointerLockElement) document.exitPointerLock(); } else if (!on && state === 'pause') { state = 'play'; $('pause').hidden = true; canvasFocus(); lock(); } }
-function menu() { if (match && match.game) match.leave(); if (!link) match = null; state = 'menu'; if (document.pointerLockElement) document.exitPointerLock(); $('menu').hidden = false; $('hud').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = true; game = demoGame(); view.load(game); drawMenu(); lobbyT = 0; }
+function menu() { if (match && match.game) match.leave(); if (!link) match = null; state = 'menu'; if (document.pointerLockElement) document.exitPointerLock(); $('menu').hidden = false; $('hud').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = $('reel').hidden = $('winner').hidden = true; reel = null; film = null; game = demoGame(); view.load(game); drawMenu(); lobbyT = 0; }
 $('start').onclick = start; $('again').onclick = menu; $('resume').onclick = () => pause(false); $('quit').onclick = $('cancel').onclick = menu;
 
 // ---------- Raum ----------
@@ -70,11 +71,21 @@ function lobby(dt) { // Liste der Anwesenden; beginnt jemand eine Partie, geht e
 }
 function finish() {
   state = 'end'; view.mode = 'end'; view.over = 0; if (document.pointerLockElement) document.exitPointerLock(); $('hud').hidden = true;
-  const s = game.score, o = ALL.slice().sort((a, b) => s[b] - s[a]), me = game.human.team; $('endTitle').textContent = o[0] === me ? 'Gewonnen! Die Stadt leuchtet.' : `Team ${TEAMS[o[0]].name} gewinnt.`;
-  $('endRows').innerHTML = o.map(t => `<div class="er" style="--t:${COL[t]}"><b>${TEAMS[t].name}</b><div><i style="width:0" data-w="${s[t] / Math.max(1, s[o[0]]) * 100}"></i></div><span>${s[t]} Punkte, ${game.total[t]} Felder</span></div>`).join('');
+  const s = game.score, o = game.ranking(), L = game.W.goals[0], full = game.need(L), me = game.human.team; $('endTitle').textContent = o[0] === me ? 'Gewonnen! Die Stadt leuchtet.' : `Team ${TEAMS[o[0]].name} gewinnt.`;
+  $('endRows').innerHTML = o.map(t => `<div class="er" style="--t:${COL[t]}"><b>${TEAMS[t].name}</b><div><i style="width:0" data-w="${Math.min(100, L.amt[t] / full * 100)}"></i></div><span>${Math.min(100, Math.floor(L.amt[t] / full * 100 + 0.01))} %, ${s[t]} Punkte</span></div>`).join('');
   $('endNote').textContent = `Koop-Events geschafft: ${game.stats.coop} von 2. Rettungen: ${game.stats.rescue}. Vom Regen abgewaschen: ${Math.round(game.stats.washed)} Felder.`;
-  tune(o[0] === me ? [0, 4, 7, 12, 16] : [7, 4, 0]); setTimeout(() => { if (state !== 'end') return; $('end').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.er i').forEach(i => i.style.width = i.dataset.w + '%'))); }, 2600);
+  tune(o[0] === me ? [0, 4, 7, 12, 16] : [7, 4, 0]); $('winner').textContent = $('endTitle').textContent; $('winner').style.setProperty('--t', COL[o[0]]); $('winner').hidden = false; reel = { wait: 3.2 };
 }
+// Zeitraffer: erst der Sieg, dann die ganze Partie von oben, dann der Endstand
+let reel = null; const REEL = 15;
+function roll() { $('winner').hidden = $('end').hidden = true; film.tick(true); const p = film.player(); reel = { p, k: 0 }; view.startFilm(p); $('reel').hidden = false; $('reelBar').innerHTML = TEAMS.map((t, i) => `<i style="background:${COL[i]}"></i>`).join(''); }
+function results() { reel = null; $('reel').hidden = $('winner').hidden = true; view.stopFilm(); view.mode = 'end'; view.over = 0.6; $('end').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.er i').forEach(i => i.style.width = i.dataset.w + '%'))); }
+function reelStep(dt) {
+  if (!reel) return; if (reel.wait) { if ((reel.wait -= dt) <= 0) roll(); return; }
+  reel.k += dt; const p = reel.p, f = Math.min(1, reel.k / REEL), s = view.showFilm(Math.ceil(f * p.length)); if (s) { const m = Math.floor(s.t / 60), sec = String(Math.floor(s.t % 60)).padStart(2, '0'), ph = Sim.PHASES[s.pi]; $('reelTxt').textContent = `${m}:${sec}  ${ph ? ph.title : 'Geschafft!'}`; const all = Math.max(1, s.c.reduce((a, b) => a + b, 0)); [...$('reelBar').children].forEach((e, i) => { e.style.width = s.c[i] / all * 100 + '%'; }); }
+  if (reel.k > REEL + 2) results();
+}
+$('skip').onclick = () => results(); $('replay').onclick = roll;
 
 // ---------- Eingabe ----------
 let mouse = false, drag = false;
@@ -119,11 +130,11 @@ function mark(id, x, y, z, html, cls, col, always) {
   m.style.transform = `translate(${(px * innerWidth).toFixed(1)}px,${(py * innerHeight).toFixed(1)}px)`; m.className = 'mk ' + cls + (out ? ' far' : ''); m.style.setProperty('--k', col); if (m.h !== html) { m.firstChild.innerHTML = html; m.h = html; }
 }
 function goalMarks() {
-  const G = game, h = G.human, p = G.phase; marks.forEach(m => m.live = false); if (!p) return;
+  const G = game, h = G.human, p = G.phase; marks.forEach(m => m.live = false); if (!p || h.gull) return;
   const close = G.heat ? G.W.goals.filter(g => g.pad.some(f => G.conn[h.team][f] && G.area[f * Sim.NT + h.team] > 0.2) && G.accepts(g, h.team) > 0).sort((a, b) => Math.hypot(a.x - h.p[0], a.z - h.p[2]) - Math.hypot(b.x - h.p[0], b.z - h.p[2])).slice(0, 3) : [];
   for (const g of G.W.goals) {
     const room = G.accepts(g, h.team), d = Math.hypot(g.x - h.p[0], g.z - h.p[2]); if (room <= 0) continue; const mine = g.team === h.team, main = !g.perm || G.heat || mine, y = g.y + view.goals[g.id].h, need = G.need(g);
-    let t; if (G.heat) { if (!close.includes(g)) continue; t = g.type === 'amph' ? 'Amphore' : g.name; } else if (mine) t = `${g.name}: noch ${Math.ceil(room)}`; else if (main) t = `${g.type === 'amph' ? g.name.split(' ')[1] : g.name}${room < 900 ? ': noch ' + Math.ceil(room) : ''}`; else { if (d > 17 && !map) continue; t = `${g.name} ${Math.floor(g.amt[h.team])}/${need}`; }
+    let t; if (G.heat) { if (!close.includes(g)) continue; t = g.type === 'amph' ? 'Amphore' : g.name; } else if (mine) t = `${g.name}: noch ${Math.ceil(room)}`; else if (main) t = `${g.type === 'amph' ? g.name.split(' ')[1] : g.name}${room < 900 ? ': noch ' + Math.ceil(room) : ''}`; else { if (d > (g.type === 'bomb' ? 30 : 17) && !map) continue; t = g.type === 'bomb' ? `Farbbombe: noch ${Math.ceil(room)}` : `${g.name} ${Math.floor(g.amt[h.team])}/${need}`; }
     mark('g' + g.id, g.x, y, g.z, t, '', mine && !G.heat ? COL[h.team] : main ? (g.pair && p.id === 'mix' ? MIXC['' + g.pair[0] + g.pair[1]] : KIND[p.kind][1]) : g.owner >= 0 ? COL[g.owner] : '#9fb0cc', main);
   }
   const b = G.W.bases[h.team]; if (h.tank < h.cap * 0.4 || map) mark('base', b.x, b.y + 4, b.z, 'Basis', 'base', COL[h.team], true);
@@ -135,11 +146,13 @@ function goalMarks() {
 }
 function hint() {
   const G = game, h = G.human, W = G.W, base = W.base[h.face] === h.team, con = h.lk, gi = W.padOf[h.face], g = gi >= 0 ? W.goals[gi] : null;
+  if (h.gull) return `Die Flut hat dich erwischt! Eine Möwe bringt dich in ${Math.ceil(h.port)} s zur Basis. Deine Farbe ist weg.`;
+  if (W.low[h.face] && G.level > 0.8 && G.level <= Sim.FLOOD && G.phase.tide) return 'Das Wasser steigt! Kriech an der Wand nach oben.';
   if (h.port > 0) return `Rückteleport: noch ${Math.ceil(h.port)} s. Bewegen bricht ab.`;
   const m = G.snails.find(s => s.team === h.team && s !== h && s.distress && G.near(s, h, 2.4)); if (m && h.tank > 1) return `<kbd>Leertaste</kbd> halten: ${m.name} Farbe geben`;
   if (G.heat && !h.lk && !base) return 'Du stehst abseits eurer Wege. Warte die Hitze ab oder nimm <kbd>R</kbd>.';
   if (h.distress) return G.snails.some(s => s.mate === h && s.mode === 'rescue') ? 'Hilfe ist unterwegs. Halte durch!' : 'Hilferuf läuft … Notfalls <kbd>R</kbd> für den Rückteleport';
-  if (g && G.accepts(g, h.team) > 0) return h.tank > 0.5 ? `<kbd>Leertaste</kbd> halten: ${g.name} füllen` : 'Speicher leer. Auf deiner Spur kommst du gratis zurück.';
+  if (g && G.accepts(g, h.team) > 0) return h.tank > 0.5 ? (g.type === 'bomb' ? '<kbd>Leertaste</kbd> halten: Wer den letzten Rest einfüllt, färbt den ganzen Umkreis!' : `<kbd>Leertaste</kbd> halten: ${g.name} füllen`) : 'Speicher leer. Auf deiner Spur kommst du gratis zurück.';
   if (h.tank < 1 && !con && !base) return 'Abgeschnitten! <kbd>Q</kbd> ruft dein Team, <kbd>R</kbd> teleportiert dich langsam zurück';
   if (h.blocked > 0) return h.bwhy === 'dry' ? 'Zu trocken! In der Mittagshitze geht es nur auf eurer eigenen Spur weiter.' : h.bwhy === 'foreign' ? 'Gesperrt! Zum Übermalen fehlt dir Farbe.' : 'Zu wenig Farbe für neue Wege. Hol Nachschub an der Basis.';
   if (h.slow > 0) return `Du übermalst eine ${['', 'dünne', 'mittlere', 'dicke'][h.wallLev || 1]} fremde Spur. Das kostet ${G.R.over[h.wallLev || 1]}-mal so viel Farbe.`;
@@ -158,30 +171,30 @@ function hud(dt) {
   document.querySelector('.jar').classList.toggle('low', f < 0.12); const con = h.lk, base = W.base[h.face] === h.team;
   $('tankLine').textContent = base ? (f < 1 ? 'Tankt auf …' : 'Voll') : con ? 'Weg zur Basis frei' : 'Von der Basis abgeschnitten'; $('tankLine').classList.toggle('cut', !con && !base);
   const x = hint(); if (x !== hintTxt) { hintTxt = x; $('hint').innerHTML = x; }
-  const [kn, kc] = KIND[p.kind]; $('event').style.setProperty('--k', kc); $('evKind').textContent = kn; $('evTitle').textContent = p.title; $('evText').textContent = p.text; $('evTime').textContent = Math.max(0, Math.ceil(G.left)); $('evTime').classList.toggle('hot', G.left < 10 && p.kind !== 'rain'); $('evBar').firstChild.style.width = Math.max(0, G.left / G.dur) * 100 + '%';
+  const [kn, kc] = KIND[p.kind]; $('event').style.setProperty('--k', kc); $('evKind').textContent = kn; $('evTitle').textContent = p.title; $('evText').textContent = p.text; const fin = p.id === 'final'; $('evTime').textContent = fin ? '' : Math.max(0, Math.ceil(G.left)); $('evTime').classList.toggle('hot', !fin && G.left < 10 && p.kind !== 'rain'); $('evBar').hidden = fin; $('evBar').firstChild.style.width = Math.max(0, G.left / G.dur) * 100 + '%';
   alarm(G, h);
   const ty = { mix: 'amph', flip: 'amph', light: 'light', final: 'light', boats: 'boat' }[p.id];
   $('evGoals').innerHTML = !ty ? '' : W.goals.filter(g => g.type === ty).map((g, i) => {
     const n = G.need(g), bar = (a, c, m) => `<i style="width:${Math.min(100, a / m * 100)}%;background:${c}"></i>`, sum = Math.max(1, g.amt.reduce((a, b) => a + b, 0));
     const lab = g.type === 'amph' ? MIX['' + g.pair[0] + g.pair[1]] : g.type === 'boat' ? 'Boot ' + (i + 1) : g.name;
-    const body = p.id === 'mix' ? g.pair.map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'light' ? ALL.map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'boats' ? `<div>${g.owner >= 0 && g.done ? bar(1, COL[g.owner], 1) : ALL.map(t => bar(g.amt[t], COL[t], n * 4)).join('')}</div>` : `<div>${ALL.map(t => bar(g.amt[t], COL[t], sum)).join('')}</div>`;
+    const body = p.id === 'mix' ? g.pair.map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'light' || p.id === 'final' ? ALL.map(t => `<div>${bar(g.amt[t], COL[t], n)}</div>`).join('') : p.id === 'boats' ? `<div>${g.owner >= 0 && g.done ? bar(1, COL[g.owner], 1) : ALL.map(t => bar(g.amt[t], COL[t], n * 4)).join('')}</div>` : `<div>${ALL.map(t => bar(g.amt[t], COL[t], sum)).join('')}</div>`;
     return `<div class="eg ${g.done ? 'done' : ''}">${lab}${g.done ? ' fertig' : ''}${body}</div>`;
   }).join('');
   if (link) { const hk = match.role === 'client' && performance.now() - match.lastPk > 1000, ms = Math.round((match.rtt || 0) / 10) * 10, t = !link.peers().size ? 'Allein im Raum ' + link.code : hk ? 'Verbindung hakt …' : match.role === 'host' ? `Raum ${link.code}, du leitest` : `Raum ${link.code}, ${ms} ms`; if ($('net').textContent !== t) $('net').textContent = t; $('net').className = hk ? 'bad' : ''; }
-  [...$('scores').children].forEach((d, i) => { const v = d.lastChild, n = String(G.score[i]); if (v.textContent !== n) v.textContent = n; });
+  [...$('scores').children].forEach((d, i) => { const v = d.lastChild, n = p.id === 'final' ? Math.floor(W.goals[0].amt[i] / G.need(W.goals[0]) * 100) + '%' : String(G.score[i]); if (v.textContent !== n) v.textContent = n; });
   const MODE = { go: 'liefert', home: 'tankt nach', rescue: 'rettet', stuck: 'sitzt fest', port: 'teleportiert', cut: 'kappt Wege', idle: 'wartet' };
   document.querySelectorAll('.mt').forEach(d => { const s = G.snails[+d.dataset.i]; d.children[1].textContent = s.human ? (s.distress ? 'sitzt fest' : 'spielt mit') : s.mate === h && s.mode === 'rescue' ? 'kommt zu dir' : MODE[s.mode] || ''; d.querySelector('i').style.width = s.tank / s.cap * 100 + '%'; d.classList.toggle('sos', s.distress); });
 }
 // Vorwarnung mit Countdown: Was kommt, und sitze ich dann fest?
 let lastTick = 0;
-const ALARM = { heat: ['Mittagshitze', 'Dann hält keine neue Farbe. Schließt Lücken und bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen. Geht nach Hause oder bleibt auf dicken Spuren.'], storm: ['Unwetter', 'Nur ein voller Leuchtturm hält es auf. Es wäscht auch starke Wege weg.'] };
+const ALARM = { heat: ['Mittagshitze', 'Dann hält keine neue Farbe. Schließt Lücken und bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen. Geht nach Hause oder bleibt auf dicken Spuren.'], tide: ['Flut', 'Strand, Grotten und Tunnel laufen voll. Wer unten bleibt, wird ins Meer gespült!'], storm: ['Unwetter', 'Nur ein voller Leuchtturm hält es auf. Es wäscht auch starke Wege weg.'] };
 function alarm(G, h) {
   const n = G.alarm, on = !!n && G.left <= Sim.WARN && !(n.id === 'storm' && G.W.goals[0].done), box = $('alarm'); if (box.hidden === on) box.hidden = !on; $('hud').classList.toggle('warn', on); if (!on) return;
-  const sec = Math.max(0, Math.ceil(G.left)), [name, txt] = ALARM[n.id] || ALARM[n.kind], safe = h.lk || G.W.base[h.face] === h.team;
-  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = txt; $('alYou').textContent = safe ? 'Du hast Anschluss zur Basis.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
+  const sec = Math.max(0, Math.ceil(G.left)), [name, txt] = ALARM[n.id] || ALARM[n.kind], tide = n.kind === 'tide', safe = tide ? !G.W.low[h.face] : h.lk || G.W.base[h.face] === h.team;
+  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : tide ? '#0a6fae' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = txt; $('alYou').textContent = tide ? (safe ? 'Du bist hoch genug.' : 'Du bist zu tief: schnell nach oben!') : safe ? 'Du hast Anschluss zur Basis.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
   if (sec <= 5 && sec !== lastTick) snd(880, 0.1, 0.1, 'square'); lastTick = sec;
 }
-let lastBlop = 0;
+let lastBlop = 0, boomT = -99;
 function events() {
   const G = game, h = G.human;
   for (const e of G.events) {
@@ -198,6 +211,9 @@ function events() {
     if (e.type === 'soon' && !G.alarm) toast(`Gleich: ${e.phase.title}`, '#24304f', 6000);
     if (e.type === 'result') toast(e.text, e.ok ? '#1c9a55' : '#24304f', 7000);
     if (e.type === 'distress' && e.s.team === h.team) { if (e.s === h) { snd(700, 0.25, 0.12, 'square', 1100); snd(700, 0.25, 0.12, 'square', 1100, 0.3); } else if (!(G.t - e.s.told < 15)) { e.s.told = G.t; toast(`${e.s.name} sitzt fest und ruft um Hilfe!`, COL[h.team]); snd(600, 0.2, 0.07, 'square', 900); } }
+    if (e.type === 'swept') { view.splash(e.s.p, new THREE.Vector3(0, 1, 0), '#bfeaff', 18, 1.5); if (e.s === h) { toast('Weggespült! Deine Farbe ist verloren.', '#0a6fae', 6000); snd(500, 0.7, 0.14, 'sine', 90); [0, 1, 2].forEach(i => snd(1250, 0.22, 0.07, 'sawtooth', 820, 2.4 + i * 0.3)); } else if (e.s.team === h.team) toast(`${e.s.name} wurde weggespült.`, COL[h.team]); }
+    if (e.type === 'bomb') { const d = Math.hypot(e.g.x - h.p[0], e.g.z - h.p[2]); snd(1100, 0.5, d < 25 ? 0.07 : 0.03, 'sine', 240); if (!(G.t - boomT < 40)) { boomT = G.t; toast('Eine Farbbombe ist aufgetaucht!', '#24304f'); } }
+    if (e.type === 'burst' && e.g.type === 'bomb') { const d = Math.hypot(e.g.x - h.p[0], e.g.y - h.p[1], e.g.z - h.p[2]), v = Math.max(0.03, 0.22 * (1 - d / 40)); for (let i = 0; i < 4; i++) view.splash([e.g.x, e.g.y + 0.6 + i * 0.4, e.g.z], new THREE.Vector3(0, 1, 0), e.team, 22, 2.6); snd(130, 0.7, v, 'square', 30); snd(320, 0.35, v, 'sawtooth', 60); if (d < 16) view.shake = 1.2; if (d < 25 || e.team === h.team) toast(`Team ${TEAMS[e.team].name} hat eine Farbbombe gezündet!`, COL[e.team]); }
     if (e.type === 'rescued' && e.m === h) toast(`${e.s.name} hat dich gerettet!`, COL[h.team]); if (e.type === 'full' && e.s === h) snd(500, 0.15, 0.08, 'sine', 900); if ((e.type === 'empty' || e.type === 'wall') && e.s === h) snd(150, 0.12, 0.1, 'square', 100);
     if (e.type === 'ported') view.splash(e.s.p, new THREE.Vector3(0, 1, 0), e.s.team, 16, 1.4), e.s === h && (view.snap = true);
   }
@@ -214,7 +230,7 @@ function frame(dt, raw = dt) {
     else if (!game.human) { menu(); say('Dein Platz ist nicht mehr frei.'); return; }
   }
   if (state === 'load') game.events.length = 0; else events(); if (game.over && (state === 'play' || state === 'pause')) { $('pause').hidden = true; finish(); } if (game.over && state === 'menu') { game = demoGame(); view.load(game); }
-  view.update(dt); view.cam.updateMatrixWorld(); if (state === 'play' || state === 'pause') hud(dt); view.render();
+  if (film && film.g === game && !(reel && reel.p)) film.tick(); reelStep(dt); view.update(dt); view.cam.updateMatrixWorld(); if (state === 'play' || state === 'pause') hud(dt); view.render();
 }
 function loop(t) { const raw = t - last || 16, dt = Math.min(0.05, raw / 1000); last = t; if (!window.__stop) { if (raw < 400) view.tuneSpeed(raw); frame(dt, Math.min(0.1, raw / 1000)); } requestAnimationFrame(loop); }
 drawMenu();

@@ -16,6 +16,7 @@ Reine Webseite ohne Build-Schritt. Lokal starten: `npx http-server .`
 | --- | --- |
 | `sim.js` | Spielregeln und Computerschnecken, ohne Grafik |
 | `net.js` | Gemeinsamer Spielstand, unabhängig von der Art der Verbindung |
+| `film.js` | Aufzeichnung und Zeitraffer der Partie |
 | `link.js` | Verbindung zwischen den Browsern (WebRTC über PeerJS), Räume und Codes |
 | `view.js` | 3D-Darstellung mit Three.js |
 | `main.js` | Eingabe, Menü, Anzeige, Spielschleife |

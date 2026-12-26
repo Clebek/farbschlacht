@@ -17,13 +17,17 @@ const TEAMS = [
 ];
 const NT = TEAMS.length, ALL = TEAMS.map((_, i) => i);
 const MIX = { '01': 'Orange', '12': 'Limette', '23': 'Türkis', '30': 'Violett' };
+// Finale: Punkte füllen den Leuchtturm vor. Mehr Punkte bringen immer mehr Vorsprung, jeder weitere aber etwas weniger.
+// Voll ist er, wenn das führende Team noch REST Farbe dazugibt; wer weniger Punkte hat, braucht entsprechend mehr.
+const REST = 180, head = v => 5 * Math.max(0, v) ** 0.7;
 const WARN = 20; // so viele Sekunden vor Hitze und Regen wird gewarnt
+const BOMB = { n: 3, need: 24, r: 4.5, every: 12 }; // Farbbomben: höchstens so viele zugleich, Farbbedarf, Umkreis, Sekunden bis zur nächsten
 const ROLES = {
   // wid: Breite der Spur, lev: Stärke der Spur ohne Umschalttaste
   tank:   { name: 'Tankschnecke', cap: 2.4, speed: 0.7, size: 1.22, wid: 1.35, lev: 2, info: 'Riesiger Speicher und breite, starke Spur, aber langsam' },
   scout:  { name: 'Späherin', cap: 0.9, speed: 1.4, size: 0.86, wid: 0.5, lev: 1, info: 'Schnell und weit unterwegs: dünne Spur, halber Verbrauch, sieht Gegner' },
-  mason:  { name: 'Verstärkerin', cap: 1.3, speed: 1, size: 1.0, wid: 1, lev: 1, info: 'Verstärkt Wege doppelt so schnell' },
-  all:    { name: 'Allrounderin', cap: 1.45, speed: 1.1, size: 1.0, wid: 1, lev: 1, info: 'Von allem etwas' },
+  mason:  { name: 'Verstärkerin', cap: 1.38, speed: 1, size: 1.0, wid: 1, lev: 1, info: 'Verstärkt Wege doppelt so schnell' },
+  all:    { name: 'Allrounderin', cap: 1.3, speed: 1.05, size: 1.0, wid: 1, lev: 1, info: 'Von allem etwas' },
 };
 const NAMES = [['Rubina', 'Kirsa', 'Mohna', 'Paprika'], ['Zitra', 'Sola', 'Honia', 'Currya'], ['Minza', 'Olivia', 'Farna', 'Smaragda'], ['Azura', 'Marina', 'Indiga', 'Kobalta']];
 
@@ -39,9 +43,11 @@ function noise3(x, y, z) {
 
 // ---------- Welt aus Würfeln ----------
 // Die Insel sieht aus Sicht jedes Teams gleich aus: ein Viertel wird gebaut und dreimal um die Mitte gedreht
-const N = 75, H = 20, MID = 37, LAND = 33, K = LAND / 24; // K: Größe gegenüber der ersten Karte
+const N = 75, H = 26, MID = 37, LAND = 33, K = LAND / 24; // K: Größe gegenüber der ersten Karte
 const LANE = 3; // so breit ist jede Gasse mindestens
-const DECK = 9; // Höhe der Brücken zum Hügel
+const TOWN = 6, SHORE = 36.5; // Stadtboden liegt über Grotten und Strand, der Strand reicht bis SHORE
+const DECK = TOWN + 8; // Höhe der Brücken zum Hügel
+const EBB = 0.52, FLOOD = 5.2; // Wasserstand bei Ebbe und Flut
 const DIRS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 const TANG = [[2,3,4,5],[2,3,4,5],[0,1,4,5],[0,1,4,5],[0,1,2,3],[0,1,2,3]];
 
@@ -58,7 +64,7 @@ function buildWorld(seed) {
   const solid = (x, y, z) => x >= 0 && z >= 0 && y >= 0 && x < N && z < N && y < H && vox[id(x, y, z)] > 0;
   const hgt = new Int8Array(N * N), used = new Uint8Array(N * N), at2 = (x, z) => x + MID + (z + MID) * N; // x, z ab hier von der Mitte aus gezählt
   // Hügel aus drei hohen Terrassen
-  for (let z = -MID; z <= MID; z++) for (let x = -MID; x <= MID; x++) { const r = Math.hypot(x, z), a = Math.atan2(z, x); hgt[at2(x, z)] = r < 6.5 ? 13 : r < 12 ? 9 : r < 17 ? 5 : r < LAND + 0.7 * Math.sin(a * 8) ? 1 : 0; }
+  for (let z = -MID; z <= MID; z++) for (let x = -MID; x <= MID; x++) { const r = Math.hypot(x, z), a = Math.atan2(z, x); const w = 0.7 * Math.sin(a * 8); hgt[at2(x, z)] = r < 6.5 ? TOWN + 12 : r < 12 ? TOWN + 8 : r < 17 ? TOWN + 4 : r < LAND + w ? TOWN : r < SHORE - 0.3 + w * 0.4 ? 1 : 0; }
   const quad = (x0, z0, w, d, fn) => { for (let k = 0; k < 4; k++) { const [a, b] = turn(k, x0, z0), [e, f] = turn(k, x0 + w - 1, z0 + d - 1); fn(Math.min(a, e), Math.min(b, f), Math.abs(a - e) + 1, Math.abs(b - f) + 1, k); } };
   const each = (x0, z0, w, d, fn) => { for (let z = z0; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) fn(x, z, at2(x, z)); };
   const flat = (cx, cz, m, h) => quad(cx - m, cz - m, 2 * m + 1, 2 * m + 1, (x, z, w, d) => each(x, z, w, d, (i, j, c) => { if (hgt[c] && !used[c]) hgt[c] = h; }));
@@ -72,32 +78,41 @@ function buildWorld(seed) {
   const span = (x0, z0, w, d, y) => each(x0, z0, w, d, (x, z) => { const i = id(x + MID, y - 1, z + MID); if (!vox[i]) vox[i] = 3; }); // Brücke, oben begehbar auf Höhe y
   const hole = (x0, z0, w, d, y, h) => each(x0, z0, w, d, (x, z) => { for (let q = y; q < y + h; q++) vox[id(x + MID, q, z + MID)] = 0; });
   // Feste Plätze eines Viertels: Basis, Amphore, drei Kuppeln, Türme
-  flat(27, 0, 5, 1); reserve(27, 0, 2); reserve(11, 11, 2); flat(11, 11, 2, 5); flat(0, 0, 3, 13); reserve(0, 0, 2);
-  flat(26, 10, 5, 1); flat(26, -10, 5, 1); flat(15, 0, 5, 5); flat(18, 8, 2, 1); flat(18, -8, 2, 1); flat(18, 18, 5, 1);
-  for (let k = 0; k < 4; k++) { const [x, z] = turn(k, 27, 0); bases.push({ team: k, x: x + MID, y: 1, z: z + MID }); }
-  reserve(23, 23, 1); // Kai vor dem Boot
+  flat(27, 0, 4, TOWN); reserve(27, 0, 2); reserve(11, 11, 2); flat(11, 11, 2, TOWN + 4); flat(0, 0, 3, TOWN + 12); reserve(0, 0, 2);
+  flat(24, 10, 4, TOWN); flat(24, -10, 4, TOWN); flat(15, 0, 5, TOWN + 4); flat(18, 8, 2, TOWN); flat(18, -8, 2, TOWN); flat(18, 18, 4, TOWN); reserve(13, 18, 2); // Schacht
+  for (let k = 0; k < 4; k++) { const [x, z] = turn(k, 27, 0); bases.push({ team: k, x: x + MID, y: TOWN, z: z + MID }); }
   // Schmale Gräben im Gelände auffüllen, damit es nicht runter und sofort wieder hoch geht
   const wall = (x, z, dx, dz, h, m) => { for (let k = 1; k <= m; k++) { const X = x + dx * k, Z = z + dz * k; if (Math.abs(X) <= MID && Math.abs(Z) <= MID && hgt[at2(X, Z)] > h) return k; } return 99; };
   const tight = (x, z) => { const h = hgt[at2(x, z)]; return h > 0 && [[1, 0], [0, 1]].some(([a, b]) => wall(x, z, a, b, h, LANE) + wall(x, z, -a, -b, h, LANE) - 1 < LANE); };
   for (let n = 0; n < 16; n++) { const up = []; each(-MID, -MID, N, N, (x, z, c) => { if (!used[c] && tight(x, z)) up.push(c); }); if (!up.length) break; for (const c of up) hgt[c]++; }
   // ---------- Ziele ----------
-  addGoal('light', 0, 13, 0, { name: 'Leuchtturm' });
+  addGoal('light', 0, TOWN + 12, 0, { name: 'Leuchtturm' });
   // Amphoren stehen von beiden Partnerteams aus auf der anderen Seite des Hügels, die Wege der Paare kreuzen sich
-  for (let k = 0; k < 4; k++) { const [x, z] = turn(k + 2, 11, 11), q = (k + 1) % 4; addGoal('amph', x, 5, z, { name: 'Amphore ' + MIX['' + k + q], pair: [k, q] }); }
-  for (let k = 0; k < 4; k++) { const [x, z] = turn(k, 25, 25); addGoal('boat', x, 0, z, { name: 'Boot', ang: Math.atan2(z, x) }); }
+  for (let k = 0; k < 4; k++) { const [x, z] = turn(k + 2, 11, 11), q = (k + 1) % 4; addGoal('amph', x, TOWN + 4, z, { name: 'Amphore ' + MIX['' + k + q], pair: [k, q] }); }
+  for (let k = 0; k < 4; k++) { const [x, z] = turn(k, 27, 27); addGoal('boat', x, 0, z, { name: 'Boot', ang: Math.atan2(z, x) }); }
   // Jedes Team hat drei eigene Kuppeln, alle bei den anderen: neben beiden Nachbarn und am Hang vor dem Team gegenüber
   for (let t = 0; t < 4; t++) for (const [b, x, z, name] of [[t + 3, 26, 10, 'Kuppel'], [t + 1, 26, -10, 'Kuppel'], [t + 2, 15, 0, 'Große Kuppel']]) { const [X, Z] = turn(b % 4, x, z); pillar(X - 2, Z - 2, 5, 5, DECK, 'goal'); addGoal('dome', X, DECK, Z, { name, perm: true, team: t, far: b === t + 2 }); }
   // Ecktürme mit Windmühle für alle; Brücken führen über die Wachtürme auf den Hügel
-  quad(16, 16, 5, 5, (x, z, w, d, k) => { pillar(x, z, w, d, 13, 'tower'); addGoal('mill', x + 2, 13, z + 2, { name: 'Windmühle', perm: true }); });
+  quad(16, 16, 5, 5, (x, z, w, d, k) => { pillar(x, z, w, d, TOWN + 12, 'tower'); addGoal('mill', x + 2, TOWN + 12, z + 2, { name: 'Windmühle', perm: true }); });
   for (const s of [1, -1]) quad(16, s > 0 ? 6 : -10, 5, 5, (x, z, w, d) => pillar(x, z, w, d, DECK, 'tower'));
+  quad(18, 18, 1, 1, (x, z) => addGoal('shell', x, 1, z, { name: 'Perlmuschel', perm: true })); // in jeder Grotte
+  addGoal('spring', 0, TOWN + 4, 0, { name: 'Alte Quelle', perm: true }); // in der Halle unter dem Leuchtturm
+  for (let i = 0; i < BOMB.n; i++) addGoal('bomb', 0, 0, 0, { name: 'Farbbombe', face: -1 }); // Plätze werden im Spiel ausgelost
   each(-MID, -MID, N, N, (x, z, c) => { for (let y = 0; y < hgt[c]; y++) vox[id(x + MID, y, z + MID)] = 1; });
   for (const s of [1, -1]) {
     quad(7, s > 0 ? 6 : -8, 9, 3, (x, z, w, d) => span(x, z, w, d, DECK)); // Wachturm zum Hügel
     quad(17, s > 0 ? 11 : -15, 3, 5, (x, z, w, d) => span(x, z, w, d, DECK)); // Wachturm zum Eckturm
     quad(21, s > 0 ? 8 : -10, 3, 3, (x, z, w, d) => span(x, z, w, d, DECK)); // Wachturm zur Kuppel am Ufer
-    quad(16, s > 0 ? 7 : -9, 5, 3, (x, z, w, d) => hole(x, z, w, d, 1, 3)); // Tor unter dem Wachturm
+    quad(16, s > 0 ? 7 : -9, 5, 3, (x, z, w, d) => hole(x, z, w, d, TOWN, 3)); // Tor unter dem Wachturm
   }
   quad(9, -1, 4, 3, (x, z, w, d) => span(x, z, w, d, DECK)); // Hügel zur Großen Kuppel
+  // ---------- Unter der Stadt ----------
+  quad(16, 17, 5, 3, (x, z, w, d) => hole(x, z, w, d, TOWN, 4)); quad(17, 16, 3, 5, (x, z, w, d) => hole(x, z, w, d, TOWN, 4)); // begehbarer Eckturm
+  quad(14, 14, 9, 9, (x, z, w, d) => hole(x, z, w, d, 1, 4)); // Grotte unter dem Eckturm
+  quad(23, 17, 11, 3, (x, z, w, d) => hole(x, z, w, d, 1, 4)); quad(17, 23, 3, 11, (x, z, w, d) => hole(x, z, w, d, 1, 4)); // Ausgänge zum Strand
+  quad(-13, 17, 27, 3, (x, z, w, d) => hole(x, z, w, d, 1, 4)); // Tunnel zur nächsten Grotte
+  quad(11, 17, 3, 3, (x, z, w, d) => hole(x, z, w, d, 5, 1)); // Schacht in die Stadt
+  each(-5, -5, 11, 11, (x, z) => hole(x, z, 1, 1, TOWN + 4, 5)); quad(6, -1, 5, 3, (x, z, w, d) => hole(x, z, w, d, TOWN + 4, 3)); // Halle im Hügel mit vier Eingängen
   // ---------- Häuser ----------
   const top = (x0, z0, w, d) => { let m = 0, lo = 99; each(x0, z0, w, d, (x, z, c) => { m = Math.max(m, hgt[c]); lo = Math.min(lo, hgt[c]); }); return [m, lo]; };
   const cramped = (x0, z0, w, d) => { // Steht das Haus zu dicht vor einer Geländestufe?
@@ -123,7 +138,7 @@ function buildWorld(seed) {
   };
   const first = boxes.length;
   for (let n = 0, p; n < 15 && (p = site()); n++) {
-    const [x0, z0, w, d, m] = p, h = m > 5 ? 2 + (rand() * 2 | 0) : 3 + (rand() * 5 | 0);
+    const [x0, z0, w, d, m] = p, h = m > TOWN + 4 ? 2 + (rand() * 2 | 0) : 3 + (rand() * 5 | 0);
     quad(x0, z0, w, d, (x, z, a, b) => pillar(x, z, a, b, m + h, 'house'));
     if (rand() < 0.45 && w > 3 && d > 3) { const o = rand() * 2 | 0; quad(x0, z0 + o, w - 2, d - 2, (x, z, a, b) => pillar(x, z, a, b, m + h + 2, 'upper')); }
     // Torbogen: Tunnel durch das Haus, mit begehbarer Decke
@@ -172,17 +187,18 @@ function buildWorld(seed) {
   });
   for (const b of bases) {
     b.faces = [];
-    for (let z = b.z - 2; z <= b.z + 2; z++) for (let x = b.x - 2; x <= b.x + 2; x++) { const f = at(x, 0, z, 2); W.base[f] = b.team; b.faces.push(f); if (x === b.x && z === b.z) W.walk[f] = 0; }
+    for (let z = b.z - 2; z <= b.z + 2; z++) for (let x = b.x - 2; x <= b.x + 2; x++) { const f = at(x, b.y - 1, z, 2); W.base[f] = b.team; b.faces.push(f); if (x === b.x && z === b.z) W.walk[f] = 0; }
     b.spawn = b.faces.filter(f => W.walk[f]);
   }
   for (const g of goals) {
-    g.pad = [];
+    g.pad = []; if (g.type === 'bomb') continue;
     for (let f = 0; f < nF; f++) if (W.dir[f] === 2) {
       const dx = Math.abs(W.c[f * 3] - g.x), dz = Math.abs(W.c[f * 3 + 2] - g.z);
       if (g.type === 'boat') { if (Math.hypot(dx, dz) < 4.1 && W.c[f * 3 + 1] === 1) g.pad.push(f); }
       else if (W.c[f * 3 + 1] === g.y) { const m = Math.max(dx, dz); if (m <= 1) W.walk[f] = 0; else if (m === 2) g.pad.push(f); }
     }
   }
+  W.low = new Uint8Array(nF); W.lows = []; for (let f = 0; f < nF; f++) if (W.c[f * 3 + 1] < FLOOD) { W.low[f] = 1; W.lows.push(f); } W.lows.sort((a, b) => W.c[a * 3 + 1] - W.c[b * 3 + 1]); // läuft bei Flut voll, von unten nach oben
   W.padOf = new Int8Array(nF).fill(-1); for (const g of goals) for (const f of g.pad) W.padOf[f] = g.id;
   // Laufweite ab Basis (für die Dauer des Rückteleports)
   W.dist = bases.map(b => {
@@ -191,6 +207,9 @@ function buildWorld(seed) {
     return d;
   });
   for (let f = 0; f < nF; f++) if (W.dist.every(d => d[f] < 0)) W.walk[f] = 0;
+  W.around = f => { const [x, y, z] = F[f], o = []; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const g = i || j ? at(x + i, y, z + j, 2) : f; if (g >= 0 && W.walk[g] && W.base[g] < 0 && W.padOf[g] < 0) o.push(g); } return o; };
+  const ring = f => { const [x, y, z] = F[f], o = W.around(f); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (!o.includes(at(x + i, y, z + j, 2))) return false; return true; }; // rundherum begehbar
+  W.spots = []; for (let f = 0; f < nF; f++) if (W.dir[f] === 2 && W.dist.every(d => d[f] > 11) && W.around(f).length > 14 && ring(f)) W.spots.push(f); // freie, ebene Plätze für Farbbomben, nicht direkt an einer Basis
   W.rev = new Uint8Array(nF * 4); for (let f = 0; f < nF; f++) for (let k = 0; k < 4; k++) { const g = W.nb[f * 4 + k]; if (g >= 0) for (let m = 0; m < 4; m++) if (W.nb[g * 4 + m] === f) W.rev[f * 4 + k] = m; }
   // ---------- Abgerundete Kanten ----------
   // Eine Ecke wird nur rund, wenn die acht Würfel ringsum eine saubere Kante oder Ecke bilden
@@ -228,15 +247,17 @@ function buildWorld(seed) {
 const PHASES = [
   { id: 'build', kind: 'calm', dur: 35, title: 'Erste Wege', text: 'Bahnt euch Wege zu euren Kuppeln. Sie stehen drüben bei den anderen Teams.' },
   { id: 'mix', kind: 'coop', dur: 80, title: 'Farben mischen', text: 'Jede Amphore braucht zwei Teams und steht weit weg von beiden. Eure Wege kreuzen sich!' },
-  { id: 'flip', kind: 'comp', dur: 50, title: 'Die Stimmung kippt!', text: 'Jetzt gewinnt an jeder Amphore das Team mit der meisten Farbe.' },
+  { id: 'flip', kind: 'comp', tide: 1, dur: 50, title: 'Die Stimmung kippt!', text: 'Jetzt gewinnt an jeder Amphore das Team mit der meisten Farbe.' },
   { id: 'heat', kind: 'heat', dur: 40, title: 'Mittagshitze', text: 'Alle Spuren sind festgebacken, neue Farbe hält nicht. Liefert über eure Wege: Jedes erreichbare Ziel zählt.' },
   { id: 'rain', kind: 'rain', dur: 16, title: 'Regenguss', text: 'Dünne Wege werden abgewaschen. Unter Brücken und Bögen bleibt Farbe trocken.' },
-  { id: 'light', kind: 'coop', dur: 65, title: 'Sturmwarnung', text: 'Füllt gemeinsam den Leuchtturm, sonst trifft alle ein schweres Unwetter.' },
-  { id: 'storm', kind: 'rain', dur: 16, title: 'Unwetter', text: 'Der Leuchtturm blieb dunkel. Selbst starke Wege leiden.' },
+  { id: 'light', kind: 'coop', tide: 1, dur: 65, title: 'Sturmwarnung', text: 'Füllt gemeinsam den Leuchtturm, sonst trifft alle ein schweres Unwetter.' },
+  { id: 'storm', kind: 'rain', tide: 1, dur: 16, title: 'Unwetter', text: 'Der Leuchtturm blieb dunkel. Selbst starke Wege leiden.' },
   { id: 'boats', kind: 'comp', dur: 60, title: 'Schiffe taufen', text: 'Wer ein Boot zuerst füllt, bekommt es.' },
   { id: 'rain2', kind: 'rain', dur: 14, title: 'Noch ein Schauer', text: 'Achtet auf euren Rückweg.' },
-  { id: 'final', kind: 'comp', dur: 60, title: 'Letzter Anstrich', text: 'Wer bringt am meisten Farbe zum Leuchtturm?' },
+  { id: 'final', kind: 'comp', dur: 60, title: 'Letzter Anstrich', text: 'Eure Punkte haben den Leuchtturm schon vorgefüllt. Wer ihn zuerst voll hat, gewinnt!' },
 ];
+
+const TIDE = { id: 'tide', kind: 'tide', title: 'Flut' };
 
 class Game {
   constructor(opt = {}) {
@@ -261,7 +282,7 @@ class Game {
       roles.forEach((role, i) => this.snails.push(this.makeSnail(t, role, i, t === opt.team && i === 0)));
     }
     this.human = this.snails.find(s => s.human) || null;
-    this.pi = -1; this.nextPhase();
+    this.pi = -1; this.level = EBB; this.wetN = 0; this.bombT = 15; this.nextPhase();
   }
   makeSnail(team, role, i, human) {
     const W = this.W, b = W.bases[team], f = b.spawn[(i * 7 + 2) % b.spawn.length], r = ROLES[role];
@@ -276,22 +297,33 @@ class Game {
   toAI(s) { Object.assign(s, { human: false, wish: null, act: false, thick: false, mode: s.port > 0 ? 'port' : 'idle', path: null, pi: 0, goal: null, mate: null, think: this.rand() * 0.6, wait: 0, stuckT: 0, homeFail: 0 }); }
   emit(type, d) { this.events.push(Object.assign({ type }, d)); }
   get phase() { return PHASES[this.pi]; }
-  get alarm() { const n = PHASES[this.pi + 1]; return !this.over && n && (n.kind === 'heat' || n.kind === 'rain') && this.phase.kind !== 'rain' ? n : null; } // was als Nächstes Wege bedroht
+  get alarm() { // was als Nächstes Wege oder Schnecken bedroht
+    const n = PHASES[this.pi + 1], p = this.phase; if (this.over || !n || !p) return null;
+    if (n.tide && !p.tide) return TIDE; return (n.kind === 'heat' || n.kind === 'rain') && p.kind !== 'rain' ? n : null;
+  }
+  get sea() { // Wasserstand, auf allen Rechnern aus Phase und Restzeit berechnet
+    const p = this.phase; if (!p) return EBB; const q = PHASES[this.pi - 1], k = this.dur - this.left, up = p.tide ? (q && q.tide ? 1 : Math.min(1, k / 10)) : q && q.tide ? Math.max(0, 1 - k / 8) : 0; return EBB + (FLOOD - EBB) * up;
+  }
+  get tideIn() { let t = this.left; if (!this.phase || this.phase.tide) return 0; for (let i = this.pi + 1; i < PHASES.length; i++) { if (PHASES[i].tide) return t; t += PHASES[i].dur * this.R.time; } return 999; }
+  wet(f) { return this.W.low[f] && this.W.c[f * 3 + 1] < this.level; }
   get coop() { return !!this.phase && this.phase.kind === 'coop'; }
-  addScore(t, v, why, at) { this.score[t] = Math.max(0, this.score[t] + v); this.emit('score', { team: t, v, why, at }); }
+  addScore(t, v, why, at) { if (this.over || (this.phase && this.phase.id === 'final')) return; // im Finale zählt nur noch der Leuchtturm
+    this.score[t] = Math.max(0, this.score[t] + v); this.emit('score', { team: t, v, why, at }); }
 
   // ---------- Phasen ----------
   need(g) {
     const k = this.R.need * this.R.teamSize / 3;
-    return Math.round(k * (g.team >= 0 ? 40 + 20 * g.stage : g.perm ? (g.owner < 0 ? 28 : 42) : g.type === 'amph' ? 52 : g.type === 'light' ? 120 : 55));
+    return Math.round(k * (g.type === 'bomb' ? BOMB.need : g.team >= 0 ? 40 + 20 * g.stage : g.type === 'shell' ? (g.owner < 0 ? 34 : 46) : g.perm ? (g.owner < 0 ? 28 : 42) : g.type === 'amph' ? 52 : g.type === 'light' ? (this.over || (this.phase && this.phase.id === 'final') ? head(Math.max(...this.score)) + REST : 120) : 55));
   }
   accepts(g, t) {
-    const p = this.phase; if (!p || this.over) return 0;
+    const p = this.phase; if (!p || this.over || (g.type === 'shell' && this.level > 1)) return 0;
+    if (g.type === 'bomb') return g.face < 0 || this.heat ? 0 : Math.max(0, this.need(g) - g.amt.reduce((a, b) => a + b, 0));
     if (p.id === 'heat') return g.type === 'boat' || (g.team >= 0 && g.team !== t) ? 0 : 999;
+    if (p.id === 'final') return g.type === 'light' ? Math.max(0, this.need(g) - g.amt[t]) : 0;
     if (g.team >= 0) return g.team === t ? this.need(g) - g.amt[t] : 0;
     if (g.perm) return g.owner === t ? 0 : this.need(g) - g.amt[t];
     if (g.type === 'amph') { if (p.id === 'mix') return g.pair.includes(t) ? Math.max(0, this.need(g) - g.amt[t]) : 0; return p.id === 'flip' ? 999 : 0; }
-    if (g.type === 'light') return p.id === 'light' ? Math.max(0, this.need(g) - g.amt[t]) : p.id === 'final' ? 999 : 0;
+    if (g.type === 'light') return p.id === 'light' ? Math.max(0, this.need(g) - g.amt[t]) : 0;
     return p.id === 'boats' && g.owner < 0 ? this.need(g) - g.amt[t] : 0;
   }
   nextPhase() {
@@ -303,11 +335,35 @@ class Game {
     this.left = this.dur = p.dur * (p.kind === 'rain' ? 1 : this.R.time); this.warned = false;
     const G = this.W.goals;
     if (p.id === 'mix' || p.id === 'flip') for (const g of G) if (g.type === 'amph') { g.amt = ALL.map(() => 0); g.done = false; }
-    if (p.id === 'light' || p.id === 'final') for (const g of G) if (g.type === 'light') { g.amt = ALL.map(() => 0); g.done = false; }
+    if (p.id === 'light' || p.id === 'final') for (const g of G) if (g.type === 'light') { g.amt = ALL.map(() => 0); g.done = false; g.owner = -1; if (p.id === 'final') { g.amt = this.score.map(v => head(v) * this.R.need * this.R.teamSize / 3); } }
     this.hot = ALL.map(() => 0); if (p.kind === 'heat') this.bursts = [];
     if (p.kind === 'rain') this.startRain(p);
     for (const s of this.snails) if (!s.human && s.mode !== 'stuck' && s.mode !== 'port') s.think = this.rand() * 0.8;
     this.emit('phase', { phase: p });
+  }
+  tide() { // Wasser steigt oder fällt; unter Wasser hält keine Farbe
+    const W = this.W, L = W.lows, sea = this.level = this.sea; while (this.wetN && W.c[L[this.wetN - 1] * 3 + 1] >= sea) this.wetN--;
+    this.quiet = true; for (; this.wetN < L.length && W.c[L[this.wetN] * 3 + 1] < sea; this.wetN++) { const f = L[this.wetN]; for (let q = f * SS; q < f * SS + SS; q++) if (this.amt[q]) this.put(q, f, -1, 0, 0); } this.quiet = false;
+    if (sea > 1 && !this.drowned) { this.drowned = true; for (const g of W.goals) if (g.type === 'shell') { g.owner = -1; g.amt = ALL.map(() => 0); g.stage = 0; } } else if (sea <= 1) this.drowned = false;
+  }
+  sweep(s) { // ins Meer gespült: Die Möwe trägt die Schnecke zur Basis, langsamer als der Fußweg
+    s.port = s.portDur = this.portTime(s) + 3; s.gull = true; s.tank = 0; s.wish = null; s.act = false; s.path = null; s.goal = null; s.mate = null; s.distress = false; s.mode = 'port'; this.stats.swept = (this.stats.swept || 0) + 1; this.emit('swept', { s });
+  }
+  // Farbbomben: Alle Teams füllen dieselbe Bombe, der letzte Rest entscheidet über die Farbe
+  setBomb(g, f) {
+    const W = this.W; if (g.face === f) return; if (g.face >= 0) { W.walk[g.face] = 1; for (const p of g.pad) W.padOf[p] = -1; }
+    g.face = f; g.pad = []; g.amt = ALL.map(() => 0); if (f < 0) return;
+    g.pad = W.around(f).filter(p => p !== f); for (const p of g.pad) W.padOf[p] = g.id; W.walk[f] = 0; g.x = W.c[f * 3]; g.y = W.c[f * 3 + 1]; g.z = W.c[f * 3 + 2]; this.emit('bomb', { g });
+  }
+  bombs(dt) {
+    const W = this.W, B = W.goals.filter(g => g.type === 'bomb'); for (const g of B) if (g.face >= 0 && (this.heat || (W.low[g.face] && this.level > 1))) this.setBomb(g, -1); // In der Hitze hält keine Farbe, die Flut nimmt Bomben mit
+    const g = B.find(b => b.face < 0); if (!g || this.heat || (this.bombT -= dt) > 0) return;
+    for (let n = 0; n < 40; n++) {
+      const f = W.spots[this.rand() * W.spots.length | 0], x = W.c[f * 3], y = W.c[f * 3 + 1], z = W.c[f * 3 + 2], far = (a, b, c, r) => Math.hypot(a - x, b - y, c - z) > r;
+      if (this.tot[f] > 0.05 && n < 30 || (W.low[f] && this.tideIn < 45) || W.around(f).length < 15 || B.some(b => b.face >= 0 && !far(b.x, b.y, b.z, 14)) || this.snails.some(s => !far(...s.p, 4))) continue;
+      this.setBomb(g, f); this.bombT = BOMB.every; return;
+    }
+    this.bombT = 1;
   }
   startRain(p) { // Regen löst Farbe in Flecken auf; Reihenfolge aus weichem Rauschen
     this.wash = this.W.wash; this.washB = 0; this.washI = 0; this.washD = 0; this.washT = this.wash.reduce((a, b) => a + b.length, 0); this.washN = p.id === 'storm' ? 2 : 1;
@@ -337,11 +393,12 @@ class Game {
       ALL.forEach(t => this.addScore(t, g.done ? 60 : -30, g.done ? 'Leuchtturm' : 'Unwetter'));
       this.emit('result', { ok: g.done, text: g.done ? 'Der Leuchtturm strahlt: 60 Punkte für jedes Team, der Sturm zieht vorbei.' : 'Der Leuchtturm blieb dunkel: Alle verlieren 30 Punkte.' });
     }
-    if (p.id === 'final') rank(G[0], [100, 60, 30, 10]);
+    if (p.id === 'final') { G[0].owner = this.ranking()[0]; G[0].done = true; }
   }
+  ranking() { const g = this.W.goals[0]; return ALL.slice().sort((a, b) => (g.owner === b) - (g.owner === a) || g.amt[b] - g.amt[a] || this.score[b] - this.score[a]); } // Endstand nach Füllung des Leuchtturms
   finish() {
     this.over = true;
-    this.total = this.count.map(Math.round); ALL.forEach(t => this.addScore(t, Math.round(this.count[t] / 10), 'Bunte Stadt'));
+    this.total = this.count.map(Math.round);
     for (const g of this.W.goals) if (g.owner >= 0) this.burst(g, g.owner, g.type === 'light' ? 9 : 7, 2);
     this.emit('over', {});
   }
@@ -351,7 +408,7 @@ class Game {
     const i = q - f * SS, w = WGT[i], o = this.own[q];
     if (this.amt[q] >= 128) { this.area[f * NT + o] -= w; this.tot[f] -= w; this.count[o] -= w; this.lvl[f] -= w * this.lev[q]; }
     this.own[q] = t; this.amt[q] = a; this.lev[q] = l; if (a >= 128) { this.area[f * NT + t] += w; this.tot[f] += w; this.count[t] += w; this.lvl[f] += w * l; }
-    this.fresh.add(f); this.dirty.add(f); this.chg[f >> 5] = this.t; if (this.net && !this.quiet) this.net.add(f);
+    this.fresh.add(f); this.dirty.add(f); if (this.film) this.film.add(f); this.chg[f >> 5] = this.t; if (this.net && !this.quiet) this.net.add(f);
   }
   near4(f, r, x, y, z) { // Felder rund um einen Punkt
     const W = this.W, b = this.bf; let n = 1; b[0] = f;
@@ -365,7 +422,7 @@ class Game {
     const W = this.W, t = s.team, [u, v] = W.uv(s.face, s.p), o = W.surf(s.face, u, v, this.o6), x = o[0], y = o[1], z = o[2], ro = ROLES[s.role], r = BR * ro.wid * (0.93 + 0.14 * noise3(x * 2.2, y * 2.2, z * 2.2));
     const n = this.near4(s.face, r, x, y, z), sp = W.sp, add = s.role === 'mason' ? 2 : 1, now = this.t * 10 | 0, over = s.cutting; let c = 0, cut = 0;
     for (let i = 0; i < n; i++) {
-      const f = this.bf[i]; if (W.base[f] >= 0) continue;
+      const f = this.bf[i]; if (W.base[f] >= 0 || this.wet(f)) continue;
       for (let j = 0, q = f * SS; j < SS; j++, q++) {
         const dx = sp[q * 3] - x, dy = sp[q * 3 + 1] - y, dz = sp[q * 3 + 2] - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > (r + 0.08) ** 2) continue;
         const a = Math.max(0, Math.min(255, ((r - Math.sqrt(d2)) / 0.16 + 0.5) * 255)) | 0, ca = this.amt[q], co = this.own[q], w = WGT[j], left = s.tank - c; if (!a) continue;
@@ -381,16 +438,17 @@ class Game {
     }
     s.tank = Math.max(0, s.tank - c); if (cut) { this.stats.cut += cut; s.slow = 0.25; } return c;
   }
-  // Farbklecks rund um ein fertiges Ziel, breitet sich weich aus; fremde Farbe bleibt
-  burst(g, t, r, l) {
+  // Farbklecks rund um ein fertiges Ziel, breitet sich weich aus; fremde Farbe bleibt, außer eine Bombe färbt alles um
+  burst(g, t, r, l, all) {
     const W = this.W, L = [];
     for (let f = 0; f < W.nF; f++) { if (W.base[f] >= 0) continue; const dx = W.c[f * 3] - g.x, dy = W.c[f * 3 + 1] - g.y, dz = W.c[f * 3 + 2] - g.z; if (dx * dx + dy * dy + dz * dz > (r + 2) ** 2) continue;
       for (let q = f * SS; q < f * SS + SS; q++) { const x = W.sp[q * 3], y = W.sp[q * 3 + 1], z = W.sp[q * 3 + 2], d = Math.hypot(x - g.x, y - g.y, z - g.z) + (noise3(x * 1.1, y * 1.1, z * 1.1) - 0.5) * 2.6 + (noise3(x * 3, y * 3, z * 3) - 0.5) * 0.8; if (d < r + 0.1) L.push([d, q, f]); } }
-    L.sort((a, b) => a[0] - b[0]); this.bursts.push({ L, i: 0, t, r, l, k: 0 }); this.emit('burst', { g, team: t, r, l });
+    L.sort((a, b) => a[0] - b[0]); this.bursts.push({ L, i: 0, t, r, l, k: 0, all }); this.emit('burst', { g, team: t, r, l });
   }
   animate(dt) {
     this.quiet = true;
-    for (const b of this.bursts) { b.k += dt / 0.9; const R = b.r * (1 - (1 - Math.min(1, b.k)) ** 2); for (; b.i < b.L.length && b.L[b.i][0] <= R + 0.1; b.i++) { const [d, q, f] = b.L[b.i], a = Math.max(0, Math.min(255, (b.r - d) * 1275 + 128)) | 0; if (this.amt[q] < 128 && a > this.amt[q]) this.put(q, f, b.t, a, b.l); } }
+    for (const b of this.bursts) { b.k += dt / 0.9; const R = b.r * (1 - (1 - Math.min(1, b.k)) ** 2); for (; b.i < b.L.length && b.L[b.i][0] <= R + 0.1; b.i++) { const [d, q, f] = b.L[b.i], a = Math.max(0, Math.min(255, (b.r - d) * 1275 + 128)) | 0; if (this.wet(f)) continue; const ca = this.amt[q], co = this.own[q];
+      if (b.all && ca >= 128 && (co !== b.t || this.lev[q] < b.l)) { if (a >= 128) this.put(q, f, b.t, co === b.t ? Math.max(a, ca) : a, b.l); else if (co !== b.t) this.put(q, f, co, Math.min(ca, 255 - a), this.lev[q]); } else if (ca < 128 && a > ca) this.put(q, f, b.t, a, b.l); } }
     this.bursts = this.bursts.filter(b => b.i < b.L.length && b.k < 1.2); this.quiet = false; this.relink();
   }
   relink() { // welche Teams haben an welcher Feldkante durchgehende Farbe
@@ -413,7 +471,7 @@ class Game {
     for (let i = this.near4(f, r, x, y, z); i--;) for (let q = this.bf[i] * SS, e = q + SS; q < e; q++) if (this.amt[q] >= 128 && this.own[q] === t && Math.hypot(sp[q * 3] - x, sp[q * 3 + 1] - y, sp[q * 3 + 2] - z) < r) return true;
     return false;
   }
-  open(s, f) { const b = this.W.base[f]; return f >= 0 && this.W.walk[f] && (b < 0 || b === s.team); }
+  open(s, f) { const b = this.W.base[f]; return f >= 0 && this.W.walk[f] && !this.wet(f) && (b < 0 || b === s.team); }
   onOwn(s) { return this.W.base[s.face] === s.team || this.at(s.face, s.p) === s.team; }
   // Geschätzte Farbkosten, um über Kante k ins Feld g zu kommen (für die Wegsuche)
   cost(s, f, k, g) {
@@ -477,13 +535,14 @@ class Game {
   // ---------- Schritt ----------
   step(dt) {
     if (this.over) return;
-    this.t += dt; this.left -= dt;
+    this.t += dt; if (this.phase.id !== 'final') this.left -= dt; // das Finale hat keine Uhr
     if (this.phase.kind === 'rain') this.rain();
+    this.tide(); this.bombs(dt);
     const nx = PHASES[this.pi + 1];
     if (!this.warned && this.left < (this.alarm ? WARN : 10) && nx && this.phase.kind !== 'rain') { this.warned = true; this.emit('soon', { phase: nx }); }
-    if (this.left <= 0) { this.nextPhase(); if (this.over) return; }
+    if (this.left <= 0 || (this.phase.id === 'final' && this.W.goals[0].owner >= 0)) { this.nextPhase(); if (this.over) return; }
     this.connT -= dt; if (this.connT <= 0) { this.connT = 0.4; this.connect(); }
-    for (const s of this.snails) this.stepSnail(s, dt);
+    for (const s of this.snails) { this.stepSnail(s, dt); if (this.phase.id === 'final' && this.W.goals[0].owner >= 0) break; }
     this.animate(dt);
   }
   connect() {
@@ -502,12 +561,13 @@ class Game {
     if (W.base[s.face] === s.team && s.tank < s.cap) { s.tank = Math.min(s.cap, s.tank + s.cap * 0.75 * dt); if (s.tank >= s.cap) this.emit('full', { s }); }
     if (s.distress) { s.distressT += dt; if (W.base[s.face] === s.team || (s.tank >= 6 && s.distressT > 1) || (s.human && s.lk)) s.distress = false; }
     if (!s.human) this.think(s, dt);
+    if (!s.gull && this.level > 1 && s.p[1] < this.level - 0.1 && W.low[s.face]) this.sweep(s);
     // Rückteleport: immer langsamer als zu Fuß
     if (s.port > 0) {
-      if (s.wish || (s.drive && s.q.length)) { s.port = 0; this.emit('portStop', { s }); }
+      if (!s.gull && (s.wish || (s.drive && s.q.length))) { s.port = 0; this.emit('portStop', { s }); }
       else {
         s.port -= dt; s.moving = false;
-        if (s.port <= 0) { const b = W.bases[s.team], f = b.spawn[this.rand() * b.spawn.length | 0]; s.face = f; for (let i = 0; i < 3; i++) s.p[i] = W.c[f * 3 + i]; s.h = [1, 0, 0]; s.port = 0; s.path = null; s.mode = 'idle'; s.distress = false; this.stats.port++; this.emit('ported', { s }); }
+        if (s.port <= 0) { const b = W.bases[s.team], f = b.spawn[this.rand() * b.spawn.length | 0]; s.face = f; for (let i = 0; i < 3; i++) s.p[i] = W.c[f * 3 + i]; s.h = [1, 0, 0]; s.port = 0; if (s.gull) s.tank = 0; else this.stats.port++; s.gull = false; s.path = null; s.mode = 'idle'; s.distress = false; this.emit('ported', { s }); }
         return;
       }
     }
@@ -547,19 +607,21 @@ class Game {
     if (this.heat) { const v = Math.min(s.tank, 18 * dt), h = this.hot; s.tank -= v; s.giving = 1; h[s.team] += v; if (h[s.team] >= 10) { h[s.team] -= 10; this.addScore(s.team, 4, 'Lieferung', g); } return; }
     const v = Math.min(s.tank, 18 * dt, room); s.tank -= v; g.amt[s.team] += v; s.giving = 1;
     const need = this.need(g), full = g.amt[s.team] >= need - 0.01, id = this.phase.id;
-    if (g.perm && full) { g.owner = s.team; g.amt = ALL.map(() => 0); this.addScore(s.team, g.team >= 0 ? (g.far ? 45 : 30) + 10 * g.stage : 25, g.name, g); g.stage++; this.burst(g, s.team, 4, 2); this.emit('done', { g }); }
+    if (g.type === 'bomb') { if (this.accepts(g, s.team) < 0.01) { this.stats.bomb = (this.stats.bomb || 0) + 1; this.burst(g, s.team, BOMB.r, 2, true); this.setBomb(g, -1); } }
+    else if (g.perm && full) { g.owner = s.team; g.amt = ALL.map(() => 0); this.addScore(s.team, g.team >= 0 ? (g.far ? 45 : 30) + 10 * g.stage : g.type === 'shell' ? 40 : g.type === 'spring' ? 30 : 25, g.name, g); g.stage++; this.burst(g, s.team, 4, 2); this.emit('done', { g }); }
+    else if (id === 'final' && full) { g.owner = s.team; this.emit('done', { g }); }
     else if (g.type === 'boat' && full) { g.owner = s.team; g.done = true; this.addScore(s.team, 45, 'Boot', g); this.burst(g, s.team, 3, 2); this.emit('done', { g }); if (W1(this, 'boat')) this.left = Math.min(this.left, WARN); }
     else if (id === 'mix' && g.type === 'amph' && !g.done && g.pair.every(t => g.amt[t] >= need - 0.01)) { g.done = true; g.pair.forEach(t => this.addScore(t, 40, g.name, g)); this.emit('done', { g }); if (W1(this, 'amph')) this.left = Math.min(this.left, 4); }
     else if (id === 'light' && g.type === 'light' && !g.done && g.amt.every(a => a >= need - 0.01)) { g.done = true; this.emit('done', { g }); this.left = Math.min(this.left, 3); }
   }
-  callHelp(s) { if (!s.distress && this.W.base[s.face] !== s.team) { s.distress = true; s.distressT = 0; this.stats.stuck++; this.emit('distress', { s }); } }
+  callHelp(s) { if (!s.distress && !s.gull && this.W.base[s.face] !== s.team) { s.distress = true; s.distressT = 0; this.stats.stuck++; this.emit('distress', { s }); } }
   portTime(s) { return 6 + 1.6 * Math.max(0, this.W.dist[s.team][s.face]) / (this.R.speed * s.spd); }
   startPort(s) { if (s.port > 0 || this.W.base[s.face] === s.team) return; s.port = s.portDur = this.portTime(s); s.wish = null; this.emit('port', { s }); }
 
   // ---------- Computergegner und Mitspieler ----------
   // Günstigster Weg über alle Flächen; lam = wie teuer Farbe gegenüber Zeit ist
   plan(s, target, lam) {
-    const W = this.W, G = this.G, prev = this.prev, seen = this.seen, st = ++this.stamp, hf = [], hc = [], t = s.team, m0 = this.patch(s), S0 = W.nF * 4;
+    const dry = this.level > 1 || (this.tideIn < 22 && !W0l(this, s)), W = this.W, G = this.G, prev = this.prev, seen = this.seen, st = ++this.stamp, hf = [], hc = [], t = s.team, m0 = this.patch(s), S0 = W.nF * 4;
     const push = (f, c) => { let i = hf.length; hf.push(f); hc.push(c); while (i) { const q = i - 1 >> 1; if (hc[q] <= c) break; hf[i] = hf[q]; hc[i] = hc[q]; i = q; } hf[i] = f; hc[i] = c; };
     const pop = () => { const f = hf[0], c = hc[0], lf = hf.pop(), lc = hc.pop(), n = hf.length; if (n) { let i = 0; for (;;) { let j = 2 * i + 1; if (j >= n) break; if (j + 1 < n && hc[j + 1] < hc[j]) j++; if (hc[j] >= lc) break; hf[i] = hf[j]; hc[i] = hc[j]; i = j; } hf[i] = lf; hc[i] = lc; } return [f, c]; };
     G[S0] = 0; seen[S0] = st; prev[S0] = -1; push(S0, 0); let end = -1; const face = e => e === S0 ? s.face : e >> 2;
@@ -570,7 +632,7 @@ class Game {
       const [e, c] = pop(); if (c > G[e] + 1e-4) continue; const f = face(e);
       if (typeof target === 'number' ? f === target : target(f)) { end = e; break; }
       for (let k = 0; k < 4; k++) {
-        if (e !== S0 && k === (e & 3)) continue; const g = W.nb[f * 4 + k]; if (g < 0 || !W.walk[g] || (W.base[g] >= 0 && W.base[g] !== t)) continue;
+        if (e !== S0 && k === (e & 3)) continue; const g = W.nb[f * 4 + k]; if (g < 0 || !W.walk[g] || (W.base[g] >= 0 && W.base[g] !== t) || (W.low[g] && (dry || this.wet(g)))) continue;
         const pc = step(e, k); if (pc > 1e5) continue; const turn = e !== S0 && W.kind[f * 4 + k] === 0 && k !== (e & 3 ^ 1), nc = c + (turn ? 0.74 : 1) * (pc ? 1 : 0.8) + pc * lam, h = g * 4 + W.rev[f * 4 + k];
         if (seen[h] !== st || nc < G[h] - 1e-4) { seen[h] = st; G[h] = nc; prev[h] = e; push(h, nc); }
       }
@@ -587,6 +649,9 @@ class Game {
     if (p && p.paint <= s.tank + 0.8 && !(s.homeFail > 2)) { const end = this.W.bases[s.team].spawn; this.setPath(s, p, 'home'); s.homeSpot = end[this.rand() * end.length | 0]; }
     else { this.setPath(s, null, 'stuck'); if (!(this.t - s.lastStuck < 9)) s.wait = 0; s.homeFail = 0; this.callHelp(s); }
   }
+  flee(s) { // vor der Flut nach oben, notfalls ohne Rückweg
+    s.goal = null; s.thick = false; const p = this.plan(s, f => !this.W.low[f], 0.3); if (p && p.length > 1 && p.paint <= s.tank + 1) this.setPath(s, p, 'flee'); else this.goHome(s);
+  }
   choose(s) {
     const W = this.W, mates = this.snails.filter(o => o !== s && o.team === s.team);
     if (this.heat && !s.lk) return this.goHome(s);
@@ -601,6 +666,7 @@ class Game {
       if (p && p.paint < s.tank - 6) { s.mate = m; s.goal = null; s.thick = false; this.setPath(s, p, 'rescue'); return; }
     }
     s.mate = null;
+    if (W0l(this, s) && this.tideIn < 28) return this.flee(s);
     // 2. Auftanken
     if (s.tank < s.cap * 0.3 || (W.base[s.face] === s.team && s.tank < s.cap - 0.5)) { if (W.base[s.face] === s.team) { s.path = null; s.mode = 'idle'; return; } return this.goHome(s); }
     // 3. Gegnerischen Weg kappen
@@ -613,8 +679,8 @@ class Game {
     // 4. Farbe zu einem Ziel bringen
     let best = null, bu = 0;
     for (const g of W.goals) {
-      const room = this.accepts(g, s.team); if (room <= 0.5 || (this.heat && !g.pad.some(f => this.conn[s.team][f] && this.area[f * NT + s.team] > 0.2))) continue;
-      const w = g.team >= 0 ? (g.far ? 2.4 : 1.7) : g.perm ? (g.owner < 0 ? 1 : 0.55) : this.coop ? 4 : 3.2, d = Math.hypot(g.x - s.p[0], (g.y - s.p[1]) * 1.5, g.z - s.p[2]);
+      const room = this.accepts(g, s.team); if (room <= 0.5 || (this.heat && !g.pad.some(f => this.conn[s.team][f] && this.area[f * NT + s.team] > 0.2)) || (W.low[g.pad[0]] && this.tideIn < 45)) continue;
+      const w = g.type === 'bomb' ? (this.phase.id === 'final' ? 0.6 : s.role === 'scout' ? 2 : 1.3) : g.team >= 0 ? (g.far ? 2.4 : 1.7) : g.type === 'shell' ? 1.8 : g.perm ? (g.owner < 0 ? 1 : 0.55) : this.coop ? 4 : 3.2, d = Math.hypot(g.x - s.p[0], (g.y - s.p[1]) * 1.5, g.z - s.p[2]);
       const coming = mates.filter(m => m.goal === g).reduce((a, m) => a + m.tank, 0);
       const u = w * (0.75 + 0.5 * this.rand()) / (d + 9) / (1 + 0.5 * mates.filter(m => m.goal === g).length) * (coming > room ? 0.25 : 1);
       if (u > bu) { bu = u; best = g; }
@@ -646,6 +712,7 @@ class Game {
       s.think = 0.7 + this.rand() * 0.5;
       if (s.mode === 'idle' || this.snails.some(m => m !== s && m.team === s.team && m.distress && !this.snails.some(o => o.mate === m && o.mode === 'rescue'))) { const old = [s.mode, s.path, s.pi, s.goal, s.lay]; this.choose(s); if (old[0] !== 'idle' && s.mode === 'go') [s.mode, s.path, s.pi, s.goal, s.lay] = old; }
     }
+    if (s.mode !== 'flee' && s.mode !== 'stuck' && W.low[s.face] && this.tideIn < 28 && !(s.fled > this.t)) { s.fled = this.t + 3; this.flee(s); }
     if (s.mode === 'idle') return;
     if (s.mode === 'go' && (!s.goal || this.accepts(s.goal, s.team) <= 0)) { this.choose(s); if (s.mode !== 'go') return; }
     if (s.mode === 'rescue') {
@@ -680,9 +747,10 @@ class Game {
     s.wish = Math.hypot(...w) < 0.03 ? t.slice() : w;
   }
 }
+const W0l = (g, s) => g.W.low[s.face]; // Schnecke ist im Überflutungsgebiet
 const W0 = (g, s) => { const i = g.W.padOf[s.face]; return i >= 0 && g.accepts(g.W.goals[i], s.team) > 0 ? i : -1; };
 const W1 = (g, type) => g.W.goals.every(o => o.type !== type || o.done);
 
-const api = { S, SS, ROUND, noise3, Game, RULES, ROLES, TEAMS, MIX, PHASES, NT, ALL, WARN, DIRS, TANG, N, H, MID, K, buildWorld };
+const api = { S, SS, ROUND, noise3, Game, RULES, ROLES, TEAMS, MIX, PHASES, NT, ALL, WARN, EBB, FLOOD, LAND, SHORE, TOWN, BOMB, DIRS, TANG, N, H, MID, K, buildWorld };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; root.Sim = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
