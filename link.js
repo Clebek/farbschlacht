@@ -9,6 +9,7 @@
 const PROTO = 4, PRE = `farbschlacht-v${PROTO}-`, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX = 12;
 const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), v => ABC[v % ABC.length]).join('');
+const stock = (o, p) => { p.q = o ? o.q : []; if (p.data.h && typeof p.data.h === 'object') { p.q.push(p.data.h); if (p.q.length > 40) p.q.shift(); } return p; }; // Pakete der Leitung sammeln, bis net.js sie abholt
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // Ausweichweg (TURN), wenn zwei Anschlüsse sich nicht direkt erreichen. Die in PeerJS voreingestellten Server gibt es nicht mehr.
@@ -61,7 +62,7 @@ class PeerLink {
   accept(c) { if (c.serialization !== 'raw' || this.conns.size >= MAX + 2) { c.close(); return; } this.wire(c); }
   wire(c) {
     const id = c.peer; c.on('open', () => { this.conns.set(id, c); if (this.last) this.to(c, this.last); this.onstate(); });
-    c.on('data', d => { if (typeof d !== 'string' || d.length > 20000) return; let m; try { m = JSON.parse(d); } catch (e) { return; } if (!m || typeof m.s !== 'number' || !m.d || typeof m.d !== 'object') return; const o = this.map.get(id); if (o && m.s <= o.rx) return; this.map.set(id, { data: m.d, at: performance.now(), rx: m.s, near: Array.isArray(m.o) ? m.o : [], door: !!m.t }); if (!o) this.onstate(); });
+    c.on('data', d => { if (typeof d !== 'string' || d.length > 20000) return; let m; try { m = JSON.parse(d); } catch (e) { return; } if (!m || typeof m.s !== 'number' || !m.d || typeof m.d !== 'object') return; const o = this.map.get(id); if (o && m.s <= o.rx) return; this.map.set(id, stock(o, { data: m.d, at: performance.now(), rx: m.s, near: Array.isArray(m.o) ? m.o : [], door: !!m.t })); if (!o) this.onstate(); });
     const off = () => { if (this.conns.get(id) === c) { this.conns.delete(id); this.map.delete(id); this.onstate(); } }; c.on('close', off); c.on('error', off);
   }
   to(c, s) { try { if (c.open && c.dataChannel && c.dataChannel.bufferedAmount < 60000) c.send(s); } catch (e) {} }
@@ -88,7 +89,7 @@ class SocketLink {
   }
   async enter(code, create) { this.code = code; await this.open(create); this.timer = setInterval(() => this.care(), 1000); }
   async again() { for (let i = 0; !this.closed && !this.ws; i++) { await wait(Math.min(8000, 400 * 2 ** i)); if (this.closed || this.ws) return; try { await this.open(true); } catch (e) {} } }
-  take(id, d) { let m; try { m = JSON.parse(d); } catch (e) { return; } if (!m || typeof m.s !== 'number' || !m.d || typeof m.d !== 'object') return; const o = this.map.get(id); if (o && m.s <= o.rx) return; this.map.set(id, { data: m.d, at: performance.now(), rx: m.s }); if (!o) this.onstate(); }
+  take(id, d) { let m; try { m = JSON.parse(d); } catch (e) { return; } if (!m || typeof m.s !== 'number' || !m.d || typeof m.d !== 'object') return; const o = this.map.get(id); if (o && m.s <= o.rx) return; this.map.set(id, stock(o, { data: m.d, at: performance.now(), rx: m.s })); if (!o) this.onstate(); }
   send() { this.sent = performance.now(); const w = this.ws; if (w && w.readyState === 1 && w.bufferedAmount < 30000) w.send(this.last); }
   set(d) { this.last = JSON.stringify({ s: ++this.sq, d }); this.send(); }
   care() { const now = performance.now(); if (this.last && now - this.sent > 900) { const m = JSON.parse(this.last); m.s = ++this.sq; this.last = JSON.stringify(m); this.send(); } for (const [id, p] of this.map) if (now - p.at > 10000) { this.map.delete(id); this.onstate(); } }
