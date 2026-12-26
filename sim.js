@@ -335,7 +335,7 @@ class Game {
     this.left = this.dur = p.dur * (p.kind === 'rain' ? 1 : this.R.time); this.warned = false;
     const G = this.W.goals;
     if (p.id === 'mix' || p.id === 'flip') for (const g of G) if (g.type === 'amph') { g.amt = ALL.map(() => 0); g.done = false; }
-    if (p.id === 'light' || p.id === 'final') for (const g of G) if (g.type === 'light') { g.amt = ALL.map(() => 0); g.done = false; g.owner = -1; if (p.id === 'final') { g.amt = this.score.map(v => head(v) * this.R.need * this.R.teamSize / 3); } }
+    if (p.id === 'light' || p.id === 'final') for (const g of G) if (g.type === 'light') { g.amt = ALL.map(() => 0); g.done = false; g.owner = -1; if (p.id === 'final') { g.amt = ALL.map(t => this.start(t)); } }
     this.hot = ALL.map(() => 0); if (p.kind === 'heat') this.bursts = [];
     if (p.kind === 'rain') this.startRain(p);
     for (const s of this.snails) if (!s.human && s.mode !== 'stuck' && s.mode !== 'port') s.think = this.rand() * 0.8;
@@ -395,6 +395,7 @@ class Game {
     }
     if (p.id === 'final') { G[0].owner = this.ranking()[0]; G[0].done = true; }
   }
+  start(t) { return head(this.score[t]) * this.R.need * this.R.teamSize / 3; } // so viel Farbe bringt das Team mit seinen Punkten in den Leuchtturm mit
   ranking() { const g = this.W.goals[0]; return ALL.slice().sort((a, b) => (g.owner === b) - (g.owner === a) || g.amt[b] - g.amt[a] || this.score[b] - this.score[a]); } // Endstand nach Füllung des Leuchtturms
   finish() {
     this.over = true;
