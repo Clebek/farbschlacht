@@ -244,13 +244,13 @@ function meter(raw, js) {
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length, n = (v, d = 1) => v.toFixed(d).replace('.', ','), top = a => a.slice().sort((x, y) => y - x)[Math.floor(a.length / 100)], i = view.r.info.render, c = view.r.domElement;
   box.textContent = [`${n(1000 / mean(log.ms), 0)} Bilder pro Sekunde`, `Bildabstand ${n(mean(log.ms))} ms, langsamste ${n(top(log.ms))} ms`, `Rechnen ${n(mean(log.js))} ms, langsamste ${n(top(log.js))} ms`, `Grafikkarte ${view.gpu ? n(view.gpu) + ' ms' : 'nicht messbar'}`, `${c.width} x ${c.height}, Grafik ${set.gfx}${set.gfx === 'auto' ? ' ' + view.q : ''}`, `${i.calls} Aufrufe, ${Math.round(i.triangles / 1000)} Tsd. Dreiecke`, view.card].join('\n');
 }
-const GFX = { auto: 'Automatisch', hoch: 'Hoch', mittel: 'Mittel', niedrig: 'Niedrig' };
-function drawGfx() { document.querySelectorAll('.gfx').forEach(d => { d.innerHTML = Object.entries(GFX).map(([k, n]) => `<button data-g="${k}" aria-pressed="${set.gfx === k}">${n}</button>`).join(''); }); }
+const GFX = { auto: 'Automatisch', hoch: 'Hoch', mittel: 'Mittel', niedrig: 'Niedrig', sparsam: 'Sparsam' };
+function drawGfx() { document.querySelectorAll('.gfx').forEach(d => { d.innerHTML = Object.entries(GFX).map(([k, n]) => `<button data-g="${k}" aria-pressed="${set.gfx === k}">${n}</button>`).join(''); d.nextElementSibling.hidden = !view || view.plain === (set.gfx === 'sparsam'); }); }
 document.querySelectorAll('.gfx').forEach(d => { d.onclick = e => { const b = e.target.closest('button'); if (!b) return; set.gfx = b.dataset.g; save(); drawGfx(); view.setQuality(set.gfx); }; });
 drawMenu(); drawGfx();
 try {
   if (!window.THREE) throw new Error('Die 3D-Bibliothek konnte nicht geladen werden. Bitte lade die Seite neu.');
-  view = new View($('c')); view.setQuality(set.gfx); $('soft').hidden = !view.soft; if (view.soft) $('soft').textContent = 'Dein Browser zeichnet das Spiel gerade ohne Grafikkarte, deshalb ruckelt es. Schalte in den Browser-Einstellungen unter „System“ die Grafik- oder Hardwarebeschleunigung ein und starte den Browser neu.'; menu(); $('start').disabled = false; startLabel(); requestAnimationFrame(loop); const c = Raum.cleanCode(location.hash); if (c.length === 5) room(c, true);
+  view = new View($('c'), set.gfx === 'sparsam'); drawGfx(); view.setQuality(set.gfx); $('soft').hidden = !view.soft; if (view.soft) $('soft').textContent = 'Dein Browser zeichnet das Spiel gerade ohne Grafikkarte, deshalb ruckelt es. Schalte in den Browser-Einstellungen unter „System“ die Grafik- oder Hardwarebeschleunigung ein und starte den Browser neu.'; menu(); $('start').disabled = false; startLabel(); requestAnimationFrame(loop); const c = Raum.cleanCode(location.hash); if (c.length === 5) room(c, true);
 } catch (e) { console.error(e); $('start').textContent = 'Geht gerade nicht'; $('err').textContent = window.THREE ? 'Dein Browser konnte die 3D-Grafik nicht starten. Aktiviere die Hardwarebeschleunigung oder probiere Chrome, Edge oder Firefox am PC.' : e.message; }
 window.__fs = { get game() { return game; }, get view() { return view; }, get match() { return match; }, get link() { return link; }, get state() { return state; }, frame, start, keys };
 }
