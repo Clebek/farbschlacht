@@ -57,6 +57,7 @@ public sealed partial class Bar : Control
     readonly (float w, Color c)[] part = new (float, Color)[4]; int n; bool up; readonly StyleBoxFlat back;
     public Bar() : this(12) { }
     public Bar(float h, int border = 2, int radius = 7) { CustomMinimumSize = new(20, h); MouseFilter = MouseFilterEnum.Ignore; SizeFlagsHorizontal = SizeFlags.ExpandFill; back = Kit.Box(Kit.Track, border, radius, 0, 0); }
+    public void Slim(bool on) { int b = on ? 1 : 2; if (back.BorderWidthLeft == b) return; back.SetBorderWidthAll(b); CustomMinimumSize = new(20, on ? 8 : 13); QueueRedraw(); }
     public void Clear() { if (n != 0) { n = 0; up = true; } i = 0; } int i;
     public Bar Begin() { i = 0; return this; }
     public Bar Add(double w, Color c) { var p = ((float)Math.Round(Math.Clamp(w, 0, 1), 3), c); if (i >= n || part[i] != p) { part[i] = p; up = true; } i++; return this; }

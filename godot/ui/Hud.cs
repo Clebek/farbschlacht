@@ -14,14 +14,14 @@ public sealed partial class Hud : Control
     static readonly Dictionary<string, (string name, Color col)> KIND = new() { ["calm"] = ("Aufbau", new("0b78b8")), ["coop"] = ("Gemeinsam", new("1c9a55")), ["comp"] = ("Wettkampf", new("e0284a")), ["rain"] = ("Regen", new("52688c")), ["heat"] = ("Hitze", new("d96a00")) };
     static readonly Dictionary<string, (string name, string text)> ALARM = new()
     {
-        ["heat"] = ("Mittagshitze", "Dann hält keine neue Farbe. Schließt Lücken und bleibt auf eurer Spur!"), ["rain"] = ("Regenguss", "Dünne Wege werden weggewaschen. Geht nach Hause oder bleibt auf dicken Spuren."),
-        ["tide"] = ("Flut", "Strand, Grotten und Tunnel laufen voll. Wer unten bleibt, wird ins Meer gespült!"), ["storm"] = ("Unwetter", "Nur ein voller Leuchtturm hält es auf. Es wäscht auch starke Wege weg."),
+        ["heat"] = ("Mittagshitze", "Neue Farbe hält dann nicht. Bleibt auf eurer Spur!"), ["rain"] = ("Regenguss", "Dünne Wege werden weggewaschen, dicke halten."),
+        ["tide"] = ("Flut", "Strand, Grotten und Tunnel laufen voll. Geht nach oben!"), ["storm"] = ("Unwetter", "Trifft auch starke Wege. Nur ein voller Leuchtturm hilft."),
     };
     static readonly Dictionary<string, string> MODE = new() { ["go"] = "liefert", ["home"] = "tankt nach", ["rescue"] = "rettet", ["stuck"] = "sitzt fest", ["port"] = "teleportiert", ["cut"] = "kappt Wege", ["idle"] = "wartet" };
 
     readonly Scene view; readonly Sound snd; public Game Game; public Match Match; public SocketLink Link; public bool Map; public int Tut; double tutT, slow; int lastTick = -1; float time;
     sealed class Mark { public PanelContainer Box; public Label Text; public string T = "", K = ""; public bool Live; } readonly Dictionary<string, Mark> marks = new(); Control markBox; VBoxContainer scores, mates, toasts;
-    PanelContainer ev, evKind, alarm, hint, net, line; Label evKindT, evTitle, evTime, evText, alHead, alText, alYou, netT, lineT, tankName; PanelContainer alYouBox; Bar evBar; HBoxContainer evGoals; Jar jar; RichTextLabel hintT; string hintTxt; ColorRect glow; ShaderMaterial glowMat;
+    PanelContainer ev, evKind, alarm, hint, net, line; Label evKindT, evTitle, evTime, evText, alHead, alText, alYou, netT, lineT, tankName; PanelContainer alYouBox; Bar evBar; HBoxContainer evGoals; VBoxContainer evCol; bool slim; Jar jar; RichTextLabel hintT; string hintTxt; ColorRect glow; ShaderMaterial glowMat;
     readonly List<(PanelContainer box, Label val)> sc = new(); sealed class Mate { public Snail S; public PanelContainer Box; public Label Name, Do; public Bar Bar; public bool? Sos; } readonly List<Mate> mt = new(); sealed class EvGoal { public Label L; public Bar[] B; public VBoxContainer Box; } EvGoal[] eg = Array.Empty<EvGoal>(); string egFor;
     public Hud() { } public Hud(Scene v, Sound s) { view = v; snd = s; }
 
@@ -34,8 +34,8 @@ public sealed partial class Hud : Control
         glow = Kit.Full(new ColorRect { Material = glowMat, MouseFilter = MouseFilterEnum.Ignore, Visible = false }); AddChild(glow); markBox = Kit.Full(new Control { MouseFilter = MouseFilterEnum.Ignore }); AddChild(markBox);
         scores = Kit.Pin(Kit.V(6), 0, 0, 16, 16); AddChild(scores); mates = Kit.Pin(Kit.V(6), 1, 0, -16, 16); AddChild(mates); toasts = Kit.Pin(Kit.V(6), 0, 0, 16, 206); AddChild(toasts);
         evKindT = Kit.Label("", 14, W, Kit.Black); evKind = Kit.Panel(Kit.Box(Kit.Sea, 0, 8, 9, 2), evKindT); evKind.SizeFlagsVertical = SizeFlags.ShrinkCenter; evTitle = Kit.Wide(Kit.Label("", 22, null, Kit.Big)); evTime = Kit.Label("", 24, null, Kit.Big); evText = Kit.Label("", 15, null, Kit.Text, true); evBar = new Bar(9, 0, 4); evGoals = Kit.H(10);
-        alHead = Kit.Label("", 26, null, Kit.Big); alText = Kit.Label("", 16, null, null, true); alYou = Kit.Label("", 16, null, Kit.Black); alYouBox = Kit.Panel(new StyleBoxEmpty(), alYou); alYouBox.SizeFlagsHorizontal = SizeFlags.ShrinkBegin; alarm = Kit.Panel(Kit.Box(Kit.Red, 0, 12, 14, 8), Kit.V(2, alHead, alText, alYouBox)); alarm.Visible = false;
-        var es = Kit.Box(W, 3, 18, 16, 10); es.ShadowColor = new(0.11f, 0.16f, 0.3f, 0.25f); es.ShadowSize = 2; es.ShadowOffset = new(0, 5); ev = Kit.Pin(Kit.Panel(es, Kit.V(6, Kit.H(10, evKind, evTitle, evTime), evText, evBar, evGoals, alarm)), 0.5f, 0, 0, 16); ev.GrowVertical = GrowDirection.End; ev.CustomMinimumSize = new(520, 0); AddChild(ev);
+        alHead = Kit.Wide(Kit.Label("", 22, null, Kit.Big)); alText = Kit.Label("", 15, null, null, true); alYou = Kit.Label("", 16, null, Kit.Black); alYouBox = Kit.Panel(new StyleBoxEmpty(), alYou); alYouBox.SizeFlagsVertical = SizeFlags.ShrinkCenter; alarm = Kit.Panel(Kit.Box(Kit.Red, 0, 12, 12, 5), Kit.V(0, Kit.H(10, alHead, alYouBox), alText)); alarm.Visible = false;
+        ev = Kit.Pin(Kit.Panel(EvBox(false), evCol = Kit.V(6, Kit.H(10, evKind, evTitle, evTime), evText, evBar, evGoals, alarm)), 0.5f, 0, 0, 16); ev.GrowVertical = GrowDirection.End; ev.CustomMinimumSize = new(520, 0); AddChild(ev);
         jar = new Jar(); tankName = Kit.Label("", 16); lineT = Kit.Label("", 15); line = Kit.Panel(Kit.Box(W, 0, 9, 10, 2), lineT); var side = Kit.V(4, Kit.Panel(Kit.Box(W, 0, 9, 10, 2), tankName), line); side.SizeFlagsVertical = SizeFlags.ShrinkEnd; foreach (var c in side.GetChildren()) ((Control)c).SizeFlagsHorizontal = SizeFlags.ShrinkBegin; AddChild(Kit.Pin(Kit.H(12, jar, side), 0, 1, 16, -16));
         netT = Kit.Label("", 14); net = Kit.Pin(Kit.Panel(Kit.Box(W, 3, 12, 10, 2), netT), 0, 1, 16, -156); AddChild(net);
         hintT = Kit.Rich("", 18, W, false, true); hintT.AddThemeFontOverride("normal_font", Kit.Bold); hint = Kit.Pin(Kit.Panel(Kit.Box(Kit.Ink, 0, 14, 18, 9), hintT), 0.5f, 1, 0, -74); hint.GrowVertical = GrowDirection.Begin; hint.Visible = false; AddChild(hint);
@@ -137,18 +137,25 @@ public sealed partial class Hud : Control
         evGoals.Visible = gs.Length > 0;
         for (int i = 0; i < gs.Length; i++)
         {
-            var g = gs[i]; var x = eg[i]; double n = G.Need(g), sum = Math.Max(1, g.Sum()); Set(x.L, (g.Type == "amph" ? World.MixName[g.Pair[0]] : g.Type == "boat" ? "Boot " + (i + 1) : g.Name) + (g.Done ? " fertig" : "")); x.Box.Modulate = new(1, 1, 1, g.Done ? 0.6f : 1);
+            var g = gs[i]; var x = eg[i]; double n = G.Need(g), sum = Math.Max(1, g.Sum()); Set(x.L, (g.Type == "amph" ? World.MixName[g.Pair[0]] : g.Type == "boat" ? "Boot " + (i + 1) : g.Name) + (g.Done ? " fertig" : "")); x.Box.Modulate = new(1, 1, 1, g.Done ? 0.6f : 1); x.L.AddThemeFontSizeOverride("font_size", slim ? 13 : 14); foreach (var b in x.B) b.Slim(slim);
             if (p.Id == "mix") for (int k = 0; k < 2; k++) x.B[k].One(g.Amt[g.Pair[k]] / n, Mats.Col[g.Pair[k]]); else if (ty == "light") for (int k = 0; k < 4; k++) x.B[k].One(g.Amt[k] / n, Mats.Col[k]);
             else if (g.Owner >= 0 && g.Done && ty == "boat") x.B[0].One(1, Mats.Col[g.Owner]); else { var b = x.B[0].Begin(); for (int k = 0; k < 4; k++) b.Add(g.Amt[k] / (ty == "boat" ? n * 4 : sum), Mats.Col[k]); b.End(); }
         }
     }
+    static StyleBoxFlat EvBox(bool slim) { var s = Kit.Box(Colors.White, 3, 18, slim ? 12 : 16, slim ? 6 : 10); if (slim) s.ContentMarginBottom = 9; s.ShadowColor = new(0.11f, 0.16f, 0.3f, 0.25f); s.ShadowSize = 2; s.ShadowOffset = new(0, 5); return s; }
+    // Läuft eine Vorwarnung, schrumpft das laufende Event auf Titel und Füllstände.
+    void Slim(bool on)
+    {
+        evText.Visible = !on; if (on) evBar.Visible = false; if (slim == on) return; slim = on;
+        Skin(ev, EvBox(on)); evCol.AddThemeConstantOverride("separation", on ? 4 : 6); evTitle.AddThemeFontSizeOverride("font_size", on ? 18 : 22); evTime.AddThemeFontSizeOverride("font_size", on ? 20 : 24);
+    }
     // Vorwarnung mit Countdown: Was kommt, und sitze ich dann fest?
     void Alarm(Game G, Snail h)
     {
-        var n = G.Alarm; bool on = n != null && G.Left <= Data.Warn && !(n.Id == "storm" && G.W.Goals[0].Done); alarm.Visible = glow.Visible = on; if (!on) { lastTick = -1; return; }
+        var n = G.Alarm; bool on = n != null && G.Left <= Data.Warn && !(n.Id == "storm" && G.W.Goals[0].Done); alarm.Visible = glow.Visible = on; Slim(on); if (!on) { lastTick = -1; return; }
         int sec = (int)Math.Max(0, Math.Ceiling(G.Left)); var (name, txt) = ALARM.TryGetValue(n.Id, out var a) ? a : ALARM[n.Kind]; bool tide = n.Kind == "tide", heat = n.Kind == "heat", safe = tide ? G.W.Low[h.Face] == 0 : h.Lk || G.W.BaseOf[h.Face] == h.Team;
-        warn = heat ? new("ff8a00") : tide ? new("0a6fae") : new("3d5a8c"); glowMat.SetShaderParameter("size", Size); Skin(alarm, Kit.Box(warn, 0, 12, 14, 8)); var fg = heat ? Kit.Ink : Colors.White; Set(alHead, $"{name} in {sec} s").AddThemeColorOverride("font_color", fg); Set(alText, txt).AddThemeColorOverride("font_color", fg);
-        Set(alYou, tide ? safe ? "Du bist hoch genug." : "Du bist zu tief: schnell nach oben!" : safe ? "Du hast Anschluss zur Basis." : "Du bist abgeschnitten!").AddThemeColorOverride("font_color", safe ? fg : new("c3122f")); Skin(alYouBox, safe ? new StyleBoxEmpty() : Kit.Box(Colors.White, 0, 8, 10, 1));
+        warn = heat ? new("ff8a00") : tide ? new("0a6fae") : new("3d5a8c"); glowMat.SetShaderParameter("size", Size); Skin(alarm, Kit.Box(warn, 0, 12, 12, 5)); var fg = heat ? Kit.Ink : Colors.White; Set(alHead, $"{name} in {sec} s").AddThemeColorOverride("font_color", fg); Set(alText, txt).AddThemeColorOverride("font_color", fg);
+        Set(alYou, tide ? safe ? "Du bist hoch genug." : "Du bist zu tief!" : safe ? "Du hast Anschluss." : "Du bist abgeschnitten!").AddThemeColorOverride("font_color", safe ? fg : new("c3122f")); Skin(alYouBox, safe ? new StyleBoxEmpty() : Kit.Box(Colors.White, 0, 8, 10, 1));
         if (sec <= 5 && sec != lastTick) snd.Play(880, 0.1, 0.1, 'q'); lastTick = sec;
     }
 }
