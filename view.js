@@ -9,12 +9,12 @@ const INK = 0x24304f;
 const V = (x, y, z) => new T.Vector3(x, y, z), C = c => new T.Color(c);
 const dirV = DIRS.map(d => V(...d));
 const STILL = 1, MOVES = 2; // Ebenen für Schatten: unbewegte Teile werden einmal gezeichnet und behalten, bewegte jedes Bild
-const LEVELS = { hoch: [1.75, 1], mittel: [1, 1], niedrig: [0.7, 0] }; // Auflösung, Schatten
+const LEVELS = { hoch: [1.75, 1], mittel: [1, 1], niedrig: [0.7, 0], sparsam: [0.7, 0, 1] }; // Auflösung, Schatten, vereinfachte Stadt
 const AUTO = [[1.75, 1], [1.4, 1], [1.2, 1], [1, 1], [0.85, 1], [0.7, 1], [0.7, 0]];
 
 class View {
-  constructor(canvas) {
-    this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  constructor(canvas, plain) { // plain: ohne Kantenglättung, das lässt sich später nicht mehr umschalten
+    this.plain = !!plain; this.r = new T.WebGLRenderer({ canvas, antialias: !plain, powerPreference: 'high-performance' });
     this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFSoftShadowMap; this.keepShadows(); this.gpuTimer(); this.quality = 'auto'; this.q = 0;
     this.cam = new T.PerspectiveCamera(58, 1, 0.1, 400);
     const g = new T.DataTexture(new Uint8Array([120, 195, 255]), 3, 1, T.RedFormat); g.needsUpdate = true; this.grad = g;
@@ -25,7 +25,7 @@ class View {
 
   // ---------- Aufbau einer Partie ----------
   load(game) {
-    this.film = null; if (this.scene) { this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.ptex.dispose(); } this.flags = []; this.mats = new Map();
+    this.film = null; if (this.scene) { this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.ptex.dispose(); } this.flags = []; this.lamps = []; this.mats = new Map();
     this.game = game; const W = game.W, s = this.scene = new T.Scene();
     s.fog = new T.Fog(0xbfe9f7, 60, 170);
     const hemi = new T.HemisphereLight(0xffffff, 0xcfe2ff, 1.75); s.add(hemi); this.hemi = hemi;
@@ -97,16 +97,22 @@ class View {
         varying float vAo;varying vec2 vP;varying vec3 vW;flat varying float vId,vDc,vAx;
         uniform sampler2D uT;uniform float uW,uHole,uTime,uWet,uHeat,uSea;uniform vec3 uC[4],uPl,uUp;
         float h3(vec3 q){q=fract(q*.1031);q+=dot(q,q.zyx+31.32);return fract((q.x+q.y)*q.z);}
+        #ifdef SPAR
+        float n3(vec3 q){return .5+.5*sin(q.x*2.1+1.3*sin(q.z*1.7))*sin(q.y*1.9+q.z*1.3+1.1*sin(q.x*1.5));}
+        #else
         float n3(vec3 q){vec3 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);vec2 e=vec2(0,1);return mix(mix(mix(h3(i),h3(i+e.yxx),f.x),mix(h3(i+e.xyx),h3(i+e.yyx),f.x),f.y),mix(mix(h3(i+e.xxy),h3(i+e.yxy),f.x),mix(h3(i+e.xyy),h3(i+e.yyy),f.x),f.y),f.z);}
+        #endif
         float hh(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*4375.5);}
         float nn(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}`)
         .replace('#include <color_fragment>', `
 ${HOLE}
         vec2 wq=abs(vAx)<1.5?vW.xz:vAx<2.5?vW.zy:vW.xy;
         vec3 col=mix(vec3(.93,.955,1.),vec3(1.),n3(vW*1.7)*.6+.4);
+        #ifndef SPAR
         if(vAx>.5&&vAx<1.5){ // Steinplatten
           vec2 g=wq*1.15,ip=floor(g);float d1=9.,d2=9.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=ip+vec2(i,j);vec2 r=c+.5+.36*(vec2(hh(c),hh(c+7.3))*2.-1.)-g;float d=dot(r,r);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}
           col=mix(col,vec3(.80,.86,.94),(1.-smoothstep(.03,.07,sqrt(d2)-sqrt(d1)))*.55*min(1.,min(min(vP.x,1.-vP.x),min(vP.y,1.-vP.y))*9.+.35));}
+        #endif
         { // unter der Stadt: sandiger Boden, feuchter Fels, Flutmarke, unter Wasser blau
           float lo=1.-smoothstep(5.02,5.1,vW.y);
           if(lo>0.){float gr=n3(vW*9.);vec3 low=vAx>.5&&vAx<1.5?mix(vec3(1.,.89,.66),vec3(.93,.79,.54),gr*.6+.4*smoothstep(.45,.6,n3(vW*vec3(.8,1.,2.6)))):mix(vec3(.74,.85,.93),vec3(.60,.74,.86),n3(vW*vec3(1.3,2.6,1.3)));
@@ -139,7 +145,10 @@ ${HOLE}
           float lump=smoothstep(.35,.65,n3(vW*3.2+20.));vec3 deep=pc*pc*.42+pc*.13,fat=deep*mix(.86,1.06,lump);
           vec3 k=mix(thin,mix(pc,fat,L3),L2);
           float rim=1.-smoothstep(.06,mix(.16,.3,L3),sd);k=mix(k,mix(pc*.8,deep*.6,L3),rim*L2*mix(.6,.9,L3));
+          
+        #ifndef SPAR
           float gl=smoothstep(.66,.7,n3(vW*vec3(3.4,4.6,3.4)+11.))*smoothstep(.25,.42,sd)*.2*L2*(1.-L3);k=mix(k,vec3(1.),gl*(1.-uHeat));
+        #endif
           if(uHeat>.01){vec2 g=wq*2.6,ip=floor(g);float d1=9.,d2=9.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=ip+vec2(i,j);vec2 r=c+.5+.42*(vec2(hh(c),hh(c+3.1))*2.-1.)-g;float d=dot(r,r);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}
             float cr=1.-smoothstep(.03,.09,sqrt(d2)-sqrt(d1));k=mix(k,mix(k*.88+.08,dark*.7,cr),uHeat);}
           k=mix(k,k*.7,max(ink*.6,cut*.25));col=mix(col,k,a);}
@@ -153,7 +162,7 @@ ${HOLE}
       vertexShader: 'invariant gl_Position;varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;vec4 mvPosition=vec4(position,1.);mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;}',
       fragmentShader: `varying vec3 vW;uniform float uHole;uniform vec3 uPl,uUp;float hh(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*4375.5);}void main(){${HOLE}
         gl_FragColor=vec4(1.);}` });
-    m.depthWrite = false; this.tris = 0; this.city = [];
+    m.depthWrite = false; this.tris = 0; this.city = []; this.cityMat = m;
     for (const P of parts.values()) {
       const g = new T.BufferGeometry(), A = (k, a, n) => g.setAttribute(k, new T.BufferAttribute(new Float32Array(a), n)); A('position', P.pos, 3); A('normal', P.nor, 3); A('aAo', P.ao, 1); A('aP', P.uv, 2); A('aId', P.id, 1); A('aDc', P.dc, 1); A('aAx', P.ax, 1); g.setIndex(P.idx); this.tris += P.idx.length / 3; g.computeBoundingSphere();
       const f = new T.BufferGeometry(); for (const k in g.attributes) f.setAttribute(k, g.attributes[k]); f.setIndex(P.far); f.boundingSphere = g.boundingSphere;
@@ -253,11 +262,11 @@ ${HOLE}
       const half = up => { const a = new T.SphereGeometry(1.35, 30, 12, 0, 6.2832, 0, 1.5708), p = a.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.07 * Math.cos(Math.atan2(x, z + 1.35) * 22); p.setXYZ(i, x * k, y * 0.42 * up, z * k); } a.computeVertexNormals(); return a; };
       m.side = T.DoubleSide; this.add(o, half(-1), m, 0, 0.72); const lid = this.add(o, half(1), m, 0, 0.95, -0.35); lid.rotation.x = -0.95; lid.position.set(0, 1.5, -0.62);
       v.pearl = this.add(o, new T.SphereGeometry(0.42, 22, 16), new T.MeshBasicMaterial({ color: 0xfffbe8 }), 0, 0.95, 0.1); this.add(o, new T.CylinderGeometry(0.9, 1.2, 0.3, 20), gray, 0, 0.15);
-      const lamp = new T.PointLight(0xbfeaff, 9, 11, 1.4); lamp.position.set(0, 3, 0); o.add(lamp);
+      const lamp = new T.PointLight(0xbfeaff, 9, 11, 1.4); lamp.position.set(0, 3, 0); o.add(lamp); this.lamps.push(lamp);
     } else if (g.type === 'spring') { // Brunnen mit drei Schalen
       const m = v.mat = this.fillMat(g.y + 0.1, g.y + 2.9); v.h = 3.6;
       this.add(o, L([[0.01, 0], [1.4, 0], [1.46, 0.55], [1.3, 0.62], [1.2, 0.4], [0.3, 0.36], [0.22, 1.2], [0.9, 1.42], [0.94, 1.6], [0.2, 1.55], [0.15, 2.2], [0.5, 2.36], [0.52, 2.5], [0.01, 2.46]], 30), m); this.add(o, new T.SphereGeometry(0.2, 14, 10), gray, 0, 2.68);
-      const lamp = new T.PointLight(0xffe2a8, 14, 13, 1.3); lamp.position.set(0, 3.6, 0); o.add(lamp);
+      const lamp = new T.PointLight(0xffe2a8, 14, 13, 1.3); lamp.position.set(0, 3.6, 0); o.add(lamp); this.lamps.push(lamp);
     } else if (g.type === 'bomb') { // Farbbombe: runder Kessel mit Lunte
       const m = v.mat = this.fillMat(0, 1); v.h = 2.5; o.visible = false; const b = v.bomb = new T.Group(); o.add(b);
       this.add(b, new T.SphereGeometry(0.62, 26, 18), m, 0, 0.72, 0, 0.05); this.add(b, new T.CylinderGeometry(0.22, 0.26, 0.2, 16), this.toon('#2b3760'), 0, 1.36); this.add(b, new T.CylinderGeometry(0.035, 0.035, 0.42, 6), this.toon('#c79a5b'), 0.06, 1.62, 0, 0.02).rotation.z = -0.35;
@@ -431,7 +440,8 @@ ${HOLE}
   // ---------- Grafikstufe ----------
   level() { return LEVELS[this.quality] || AUTO[Math.min(this.q, AUTO.length - 1)]; }
   setQuality(k) { this.quality = LEVELS[k] ? k : 'auto'; this.q = 0; this.try = null; this.applyQuality(); }
-  applyQuality() { const on = !!this.level()[1]; if (this.sun && this.sun.castShadow !== on) { this.sun.castShadow = on; this.still = false; } this.size(); }
+  applyQuality() { const on = !!this.level()[1]; if (this.sun && this.sun.castShadow !== on) { this.sun.castShadow = on; this.still = false; }
+    const spar = !!this.level()[2], m = this.cityMat; if (m && !!(m.defines && 'SPAR' in m.defines) !== spar) { m.defines = spar ? { SPAR: '' } : {}; m.needsUpdate = true; this.lamps.forEach(l => { l.visible = !spar; }); } this.size(); }
   // Automatik: läuft das Spiel nicht flüssig, sinkt die Auflösung in kleinen Schritten. Hilft das nicht, liegt es nicht an der Grafikkarte, und alles bleibt scharf
   tuneSpeed(ms) {
     this.ms = (this.ms || 16) * 0.96 + ms * 0.04; if (this.quality !== 'auto' || this.time < 3 || (this.wait = (this.wait || 0) - ms) > 0) return; const slow = this.ms > 20.5, t = this.try;
@@ -458,7 +468,7 @@ ${HOLE}
   // Rechenzeit der Grafikkarte, falls der Browser sie verrät
   gpuTimer() { const gl = this.r.getContext(); this.tx = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.tq = []; this.gpu = 0; const x = gl.getExtension('WEBGL_debug_renderer_info'); this.card = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); this.soft = /swiftshader|basic render|llvmpipe|softpipe/i.test(this.card); }
   render() {
-    this.upload(); for (const [m, p, g, f] of this.city) m.geometry = p.geometry = m.position.distanceTo(this.cam.position) > 32 ? f : g; // ferne Rundungen mit weniger Dreiecken
+    this.upload(); for (const [m, p, g, f] of this.city) m.geometry = p.geometry = m.position.distanceTo(this.cam.position) > (this.level()[2] ? -1 : 32) ? f : g; // ferne Rundungen mit weniger Dreiecken
     const x = this.tx, gl = this.r.getContext(), q = x && this.tq.length < 4 && (this.fn = (this.fn || 0) + 1) % 4 === 0 ? gl.createQuery() : null;
     while (this.tq.length && gl.getQueryParameter(this.tq[0], gl.QUERY_RESULT_AVAILABLE)) { const o = this.tq.shift(); if (!gl.getParameter(x.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(o, gl.QUERY_RESULT) / 1e6; this.gpu = this.gpu ? this.gpu * 0.85 + ms * 0.15 : ms; } gl.deleteQuery(o); }
     if (q) gl.beginQuery(x.TIME_ELAPSED_EXT, q); this.r.render(this.scene, this.cam); if (q) { gl.endQuery(x.TIME_ELAPSED_EXT); this.tq.push(q); }

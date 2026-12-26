@@ -70,16 +70,19 @@ function lobby(dt) { // Liste der Anwesenden; beginnt jemand eine Partie, geht e
   const l = match.players(), k = JSON.stringify(l); if (k === whoTxt) return; whoTxt = k; $('who').replaceChildren(...l.map(p => { const li = document.createElement('li'); li.style.setProperty('--t', COL[p.team]); li.className = p.away ? 'off' : ''; li.textContent = `${p.name}${p.me ? ' (du)' : ''}, ${ROLES[p.role].name}${p.away ? ', abwesend' : p.playing ? ', spielt' : ''}`; return li; }));
 }
 function finish() {
-  state = 'end'; view.mode = 'end'; view.over = 0; if (document.pointerLockElement) document.exitPointerLock(); $('hud').hidden = true;
+  state = 'end'; view.mode = 'end'; view.over = 0; if (document.pointerLockElement) document.exitPointerLock(); $('hud').hidden = true; $('endRows').classList.remove('go');
   const s = game.score, o = game.ranking(), L = game.W.goals[0], full = game.need(L), me = game.human.team; $('endTitle').textContent = o[0] === me ? 'Gewonnen! Die Stadt leuchtet.' : `Team ${TEAMS[o[0]].name} gewinnt.`;
-  $('endRows').innerHTML = o.map(t => `<div class="er" style="--t:${COL[t]}"><b>${TEAMS[t].name}</b><div><i style="width:0" data-w="${Math.min(100, L.amt[t] / full * 100)}"></i></div><span>${Math.min(100, Math.floor(L.amt[t] / full * 100 + 0.01))} %, ${s[t]} Punkte</span></div>`).join('');
+  $('endRows').innerHTML = o.map(t => { // heller Teil: mitgebracht aus den Punkten, kräftiger Teil: im Finale eingefüllt, Strich dazwischen: der Start
+    const all = Math.min(100, L.amt[t] / full * 100), from = Math.min(all, game.start(t) / full * 100);
+    return `<div class="er" style="--t:${COL[t]};--from:${from}%;--all:${all}%"><b>${TEAMS[t].name}</b><div class="${from >= 30 ? '' : all < 70 ? 'few' : 'few far'}"><i></i><i></i><em>${s[t]} Punkte</em></div><span>${Math.floor(all + 0.01)} %</span></div>`;
+  }).join('') + '<p class="key"><span>Start mit den Punkten</span><span>Im Finale eingefüllt</span></p>';
   $('endNote').textContent = `Koop-Events geschafft: ${game.stats.coop} von 2. Rettungen: ${game.stats.rescue}. Vom Regen abgewaschen: ${Math.round(game.stats.washed)} Felder.`;
   tune(o[0] === me ? [0, 4, 7, 12, 16] : [7, 4, 0]); $('winner').textContent = $('endTitle').textContent; $('winner').style.setProperty('--t', COL[o[0]]); $('winner').hidden = false; reel = { wait: 3.2 };
 }
 // Zeitraffer: erst der Sieg, dann die ganze Partie von oben, dann der Endstand
 let reel = null; const REEL = 15;
 function roll() { $('winner').hidden = $('end').hidden = true; film.tick(true); const p = film.player(); reel = { p, k: 0 }; view.startFilm(p); $('reel').hidden = false; $('reelBar').innerHTML = TEAMS.map((t, i) => `<i style="background:${COL[i]}"></i>`).join(''); }
-function results() { reel = null; $('reel').hidden = $('winner').hidden = true; view.stopFilm(); view.mode = 'end'; view.over = 0.6; $('end').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.er i').forEach(i => i.style.width = i.dataset.w + '%'))); }
+function results() { reel = null; $('reel').hidden = $('winner').hidden = true; view.stopFilm(); view.mode = 'end'; view.over = 0.6; $('end').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => $('endRows').classList.add('go'))); }
 function reelStep(dt) {
   if (!reel) return; if (reel.wait) { if ((reel.wait -= dt) <= 0) roll(); return; }
   reel.k += dt; const p = reel.p, f = Math.min(1, reel.k / REEL), s = view.showFilm(Math.ceil(f * p.length)); if (s) { const m = Math.floor(s.t / 60), sec = String(Math.floor(s.t % 60)).padStart(2, '0'), ph = Sim.PHASES[s.pi]; $('reelTxt').textContent = `${m}:${sec}  ${ph ? ph.title : 'Geschafft!'}`; const all = Math.max(1, s.c.reduce((a, b) => a + b, 0)); [...$('reelBar').children].forEach((e, i) => { e.style.width = s.c[i] / all * 100 + '%'; }); }
@@ -241,13 +244,13 @@ function meter(raw, js) {
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length, n = (v, d = 1) => v.toFixed(d).replace('.', ','), top = a => a.slice().sort((x, y) => y - x)[Math.floor(a.length / 100)], i = view.r.info.render, c = view.r.domElement;
   box.textContent = [`${n(1000 / mean(log.ms), 0)} Bilder pro Sekunde`, `Bildabstand ${n(mean(log.ms))} ms, langsamste ${n(top(log.ms))} ms`, `Rechnen ${n(mean(log.js))} ms, langsamste ${n(top(log.js))} ms`, `Grafikkarte ${view.gpu ? n(view.gpu) + ' ms' : 'nicht messbar'}`, `${c.width} x ${c.height}, Grafik ${set.gfx}${set.gfx === 'auto' ? ' ' + view.q : ''}`, `${i.calls} Aufrufe, ${Math.round(i.triangles / 1000)} Tsd. Dreiecke`, view.card].join('\n');
 }
-const GFX = { auto: 'Automatisch', hoch: 'Hoch', mittel: 'Mittel', niedrig: 'Niedrig' };
-function drawGfx() { document.querySelectorAll('.gfx').forEach(d => { d.innerHTML = Object.entries(GFX).map(([k, n]) => `<button data-g="${k}" aria-pressed="${set.gfx === k}">${n}</button>`).join(''); }); }
+const GFX = { auto: 'Automatisch', hoch: 'Hoch', mittel: 'Mittel', niedrig: 'Niedrig', sparsam: 'Sparsam' };
+function drawGfx() { document.querySelectorAll('.gfx').forEach(d => { d.innerHTML = Object.entries(GFX).map(([k, n]) => `<button data-g="${k}" aria-pressed="${set.gfx === k}">${n}</button>`).join(''); d.nextElementSibling.hidden = !view || view.plain === (set.gfx === 'sparsam'); }); }
 document.querySelectorAll('.gfx').forEach(d => { d.onclick = e => { const b = e.target.closest('button'); if (!b) return; set.gfx = b.dataset.g; save(); drawGfx(); view.setQuality(set.gfx); }; });
 drawMenu(); drawGfx();
 try {
   if (!window.THREE) throw new Error('Die 3D-Bibliothek konnte nicht geladen werden. Bitte lade die Seite neu.');
-  view = new View($('c')); view.setQuality(set.gfx); $('soft').hidden = !view.soft; if (view.soft) $('soft').textContent = 'Dein Browser zeichnet das Spiel gerade ohne Grafikkarte, deshalb ruckelt es. Schalte in den Browser-Einstellungen unter „System“ die Grafik- oder Hardwarebeschleunigung ein und starte den Browser neu.'; menu(); $('start').disabled = false; startLabel(); requestAnimationFrame(loop); const c = Raum.cleanCode(location.hash); if (c.length === 5) room(c, true);
+  view = new View($('c'), set.gfx === 'sparsam'); drawGfx(); view.setQuality(set.gfx); $('soft').hidden = !view.soft; if (view.soft) $('soft').textContent = 'Dein Browser zeichnet das Spiel gerade ohne Grafikkarte, deshalb ruckelt es. Schalte in den Browser-Einstellungen unter „System“ die Grafik- oder Hardwarebeschleunigung ein und starte den Browser neu.'; menu(); $('start').disabled = false; startLabel(); requestAnimationFrame(loop); const c = Raum.cleanCode(location.hash); if (c.length === 5) room(c, true);
 } catch (e) { console.error(e); $('start').textContent = 'Geht gerade nicht'; $('err').textContent = window.THREE ? 'Dein Browser konnte die 3D-Grafik nicht starten. Aktiviere die Hardwarebeschleunigung oder probiere Chrome, Edge oder Firefox am PC.' : e.message; }
 window.__fs = { get game() { return game; }, get view() { return view; }, get match() { return match; }, get link() { return link; }, get state() { return state; }, frame, start, keys };
 }
