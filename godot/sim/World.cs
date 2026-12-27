@@ -41,13 +41,14 @@ public sealed class Rng
     public int Below(int n) => (int)(Next() * n);
 }
 
-public sealed class Base { public int Team, X, Y, Z; public List<int> Faces = new(); public int[] Spawn; }
+public sealed class Base { public int Team, X, Y, Z; public List<int> Faces = new(); public int[] Spawn, Start; } // Start: in der Kampagne nur ein Startfeld (x, y, z, Richtung), keine Basis zum Auftanken
 
 public sealed class Goal
 {
     public int Id; public string Type, Name = ""; public double X, Y, Z;
     public double[] Amt = new double[World.NT];
     public int Owner = -1, Stage, Team = -1, Face = -1; public bool Done, Perm, Far; public int[] Pair; public double Ang; public int R = 1; // R: so weit reicht der Sockel, darum herum wird gefüllt
+    public double Fix, Reach; public int[] Spot; public int Dir = -1; // Kampagne: fester Bedarf, Umkreis, Platz und Richtung einer Bombe
     public List<int> Pad = new();
     public void Empty() => Array.Clear(Amt);
     public double Sum() { double s = 0; foreach (var a in Amt) s += a; return s; }
@@ -281,6 +282,7 @@ public sealed partial class World
     {
         foreach (var b in Bases)
         {
+            if (b.Start is { } a) { b.Spawn = new[] { At(a[0], a[1], a[2], a[3]) }; continue; }
             for (int z = b.Z - 2; z <= b.Z + 2; z++) for (int x = b.X - 2; x <= b.X + 2; x++) { int f = At(x, b.Y - 1, z, 2); BaseOf[f] = (sbyte)b.Team; b.Faces.Add(f); if (x == b.X && z == b.Z) Walk[f] = false; }
             b.Spawn = b.Faces.Where(f => Walk[f]).ToArray();
         }

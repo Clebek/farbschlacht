@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="test/**" />
+    <EmbeddedResource Include="../level.js" LogicalName="level.js" />
   </ItemGroup>
 </Project>

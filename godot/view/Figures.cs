@@ -112,6 +112,19 @@ public static class Figures
         p.Add(Shape.Cylinder(0.05f, 0.05f, 3.6f, 8), Steel, 0, 1.8f, 0, 0.02f); Flag(o, c, 1.5f, 0.9f, 0, 3.15f, 0); p.Build(); return o;
     }
 
+    /// <summary>Farbtopf oder Perle der Kampagne, steht auch an Wänden und Decken. Liefert den Teil, der sich dreht.</summary>
+    public static Node3D Find(Node3D scene, World W, Find f, bool pot, Color c)
+    {
+        var d = World.DIRS[W.Dir[f.Face]]; var n = new Vector3(d[0], d[1], d[2]); var o = new Node3D { Position = new(W.C[f.Face * 3], W.C[f.Face * 3 + 1], W.C[f.Face * 3 + 2]), Quaternion = n.Y < -0.5f ? new Quaternion(Vector3.Right, Mathf.Pi) : n.Y > 0.5f ? Quaternion.Identity : new Quaternion(Vector3.Up, n) }; scene.AddChild(o); var p = new Part(o); var gold = new Color("ffc414");
+        if (pot)
+        {
+            p.Add(Shape.Cylinder(0.42f, 0.33f, 0.6f, 20, true), White, 0, 0.32f).Add(Shape.Cylinder(0.39f, 0.39f, 0.06f, 20), c, 0, 0.56f, 0, 0).Add(Shape.Torus(0.42f, 0.05f, 8, 22), gold, At(0, 0.62f, 0, Mathf.Pi / 2), 0.02f);
+            for (int i = 0; i < 4; i++) { float a = i * 1.7f, h = 0.16f + i % 2 * 0.12f; p.Add(Shape.Capsule(0.075f, h, 4, 8), c, Mathf.Cos(a) * 0.42f, 0.56f - h / 2, Mathf.Sin(a) * 0.42f, 0); }
+        }
+        else p.Add(Shape.Sphere(0.27f, 20, 14), Lamp(new("fffbe8")), 0, 0.55f, 0, 0.04f).Add(Shape.Torus(0.42f, 0.035f, 8, 26), gold, At(0, 0.55f, 0, 1.2f), 0);
+        p.Build(); return p.Node;
+    }
+
     public static void Rocks(Node3D scene)
     {
         var p = new Part(scene); for (int i = 0; i < 26; i++) { float a = i * 2.399f, r = (float)(30 * World.K) + i * 53 % 34; p.Add(Shape.Sphere(0.7f + (i * 31 % 10) / 8f, 7, 4), new Color("e8eef8"), new Transform3D(new Basis(Vector3.Up, i) * Basis.FromScale(new(1, 0.6f, 1)), new(World.MID + Mathf.Cos(a) * r, 0.4f, World.MID + Mathf.Sin(a) * r)), 0.05f); }

@@ -37,11 +37,12 @@ public sealed partial class Scene : Node3D
     {
         Film = null; Game = g; root?.QueueFree(); root = new Node3D(); AddChild(root); block.Clear(); var W = g.W;
         if (coastOf != W.Map.Id) { coastOf = W.Map.Id; seaMat.SetShaderParameter("coast", Coast(W)); } city = new City(W); root.AddChild(city); for (int f = 0; f < W.NF; f++) city.Put(g.Own, g.Amt, g.Lev, f); g.Dirty.Clear();
-        Goals = W.Goals.Select(x => Figures.Goal(root, x)).ToArray(); foreach (var v in Goals) block.Add((v.O, v.H, v.G.R + 0.75f)); foreach (var b in W.Bases) block.Add((Figures.Base(root, b), 2, 1.75f));
+        Goals = W.Goals.Select(x => Figures.Goal(root, x)).ToArray(); foreach (var v in Goals) block.Add((v.O, v.H, v.G.R + 0.75f)); foreach (var b in W.Bases) if (b.Start == null) block.Add((Figures.Base(root, b), 2, 1.75f)); finds.Clear(); if (g is Campaign C) { foreach (var x in C.Pots) finds.Add((x, Figures.Find(root, W, x, true, Mats.Col[g.Human.Team]), true)); foreach (var x in C.Pearls) finds.Add((x, Figures.Find(root, W, x, false, Colors.White), false)); }
         snails = g.Snails.Select(s => Figures.Snail(root, s, s == g.Human)).ToArray(); for (int i = 0; i < drop.Length; i++) drop[i].L = 0;
         rainAmt = 0; Mode = "orbit"; Orbit = 0.6f; Over = 0; seaY = (float)g.Sea; hot = pRain = pHeat = 0; Apply();
     }
     // Abstand zur Küste je Meter, für Brandung und Farbe des Wassers. Rot: bei Ebbe, Grün: bei Flut
+    readonly List<(Find f, Node3D o, bool pot)> finds = new(); // Farbtöpfe und Perlen der Kampagne
     string coastOf;
     static ImageTexture Coast(World W)
     {
@@ -110,7 +111,7 @@ public sealed partial class Scene : Node3D
         float want = Math.Max(Math.Min(Dist, 2.8f), Math.Min(Dist, far - 0.3f)); camD = snap || camD == 0 ? want : camD + (want - camD) * Ease(want < camD ? 9 : 3, dt);
         Cam.LookAtFromPosition(at + dir * camD, at + Up * 0.35f, Up);
     }
-    void OrbitCam(float dt, float r, float h, float sp) { Orbit += dt * sp; Cam.LookAtFromPosition(new(MID + Mathf.Cos(Orbit) * r, h, MID + Mathf.Sin(Orbit) * r), new(MID, Mode == "end" ? 7 - 15 * Over : 6, MID), Vector3.Up); }
+    void OrbitCam(float dt, float r, float h, float sp) { bool small = Game is Campaign; if (small) { r *= 0.62f; h = 6 + (h - 5) * 0.62f; } Orbit += dt * sp; Cam.LookAtFromPosition(new(MID + Mathf.Cos(Orbit) * r, h, MID + Mathf.Sin(Orbit) * r), new(MID, Mode == "end" ? 7 - 15 * Over : small ? 10 : 6, MID), Vector3.Up); }
     /// <summary>Bildschirmposition für die Wegweiser: -1 bis 1, dazu ob der Ort hinter der Kamera liegt.</summary>
     public (float x, float y, bool back) Screen(double x, double y, double z)
     {
@@ -128,7 +129,7 @@ public sealed partial class Scene : Node3D
         seaMat.SetShaderParameter("flood", (float)M.Clamp((seaY - 0.8) / 0.4, 0, 1));
         if (Film != null) g.Dirty.Clear(); else if (g.Dirty.Count > 0) { foreach (int f in g.Dirty.L) city.Put(g.Own, g.Amt, g.Lev, f); g.Dirty.Clear(); }
         city.Upload();
-        bool live = !g.Over && ph != null; float wet = fk != null ? fk == "rain" ? 1 : 0 : live && ph.Kind == "rain" ? 1 : live && ph.Id == "light" ? 0.45f : 0; var al = g.Alarm; float pre = al != null ? (float)M.Clamp(1 - g.Left / Data.Warn, 0, 1) * 1.6f : 0; pre = Math.Min(1, pre);
+        bool live = !g.Over && ph != null; float wet = fk != null ? fk == "rain" ? 1 : 0 : live && ph.Kind == "rain" ? 1 : live && ph.Id == "light" ? 0.45f : 0; var al = g.Alarm; float pre = al != null ? (float)M.Clamp(1 - g.Left / g.WarnTime, 0, 1) * 1.6f : 0; pre = Math.Min(1, pre);
         pRain += ((al?.Kind == "rain" ? pre : 0) - pRain) * Ease(1.5f, dt); pHeat += ((al?.Kind == "heat" ? pre : 0) - pHeat) * Ease(1.5f, dt); // Wolken ziehen auf oder das Licht wird glühend
         rainAmt += (wet - rainAmt) * Ease(1.6f, dt); float ra = Math.Max(rainAmt, pRain * 0.75f); hot += (((fk != null ? fk == "heat" : live && g.Heat) ? 1 : 0) - hot) * Ease(1.8f, dt); float ho = Math.Max(hot, pHeat * (0.75f + 0.12f * Mathf.Sin(t * 7)));
         sun.LightEnergy = (2.1f - 1.3f * ra + 0.5f * ho) / Mathf.Pi; sun.LightColor = Mats.Blend(new("fff1d8"), new("ffe0a6"), ho); env.FogLightColor = Mats.Blend(new("bfe9f7"), new("75879b"), ra);
@@ -138,6 +139,7 @@ public sealed partial class Scene : Node3D
         CameraStep(dt); bool hole = Mode == "play" && !flew && g.Human != null;
         if (g.Human != null) { var pl = V3(g.Human.P) + Up * 0.5f; G("fs_player", pl); G("fs_up", Up); city.SightLine(hole, Cam.Position, pl); } else city.SightLine(false, default, default);
         foreach (var v in Goals) GoalPose(v, dt, t);
+        foreach (var (f, o, pot) in finds) { float k = o.Scale.X + ((f.Used ? 0 : 1) - o.Scale.X) * Ease(9, dt); o.Visible = k > 0.02f; o.Transform = new Transform3D(new Basis(Vector3.Up, t * (pot ? 0.6f : 1.6f) % Mathf.Tau) * Basis.FromScale(Vector3.One * Math.Max(0.01f, k)), new(0, pot ? 0 : 0.08f * Mathf.Sin(t * 2.4f + f.Face), 0)); }
         // Objekte und andere Schnecken ausblenden, die direkt vor der Kamera stehen
         foreach (var (o, h, r) in block) o.Visible = !Hides(o.Position, h, r); foreach (var v in Goals) if (v.Bomb != null && (v.Face < 0 || Film != null)) v.O.Visible = false;
         foreach (var v in snails) v.Root.Visible = Mode != "film" && (v.S == g.Human || !Hides(v.Root.Position, 0.7f, 0.7f));
@@ -211,7 +213,7 @@ public sealed partial class Scene : Node3D
         if (v.Bomb != null)
         {
             if (Film != null || g.Face < 0) { v.O.Visible = false; v.Face = -1; return; } v.O.Visible = true;
-            if (v.Face != g.Face) { v.Face = g.Face; v.O.Position = new((float)g.X, (float)g.Y, (float)g.Z); v.Born = 0; Array.Clear(a); v.Range((float)g.Y + 0.1f, (float)g.Y + 1.34f); }
+            if (v.Face != g.Face) { v.Face = g.Face; v.O.Position = new((float)g.X, (float)g.Y, (float)g.Z); v.Born = 0; Array.Clear(a); if (g.Dir < 0) v.Range((float)g.Y + 0.1f, (float)g.Y + 1.34f); else { float y = (float)g.Y + DIR[g.Dir].Y * 0.72f; v.Range(y - 0.62f, y + 0.62f); v.O.Quaternion = Between(Vector3.Up, DIR[g.Dir]); } }
             v.Born = Math.Min(1, v.Born + dt * 1.6f); double n = G.Need(g); float sum = (float)(a.Sum() / n); for (int i = 0; i < 4; i++) a[i] += (g.Amt[i] - a[i]) * Ease(7, dt); v.Stack(a, 1 / n); v.Band(4, new("f4f8ff")); v.Flush();
             float e = 1 - Mathf.Pow(1 - v.Born, 3), k = e * (1 + Mathf.Sin(t * (4 + 14 * sum)) * (0.03f + 0.07f * sum)); v.Bomb.Transform = new Transform3D(new Basis(Vector3.Up, t * 0.5f) * Basis.FromScale(Vector3.One * Math.Max(0.001f, k)), new(0, (1 - e) * 5, 0)); v.Spark.Scale = Vector3.One * (0.8f + 0.5f * Math.Abs(Mathf.Sin(t * 17))); v.Ring.Scale = Vector3.One * (1 + 0.12f * Mathf.Sin(t * 3)); return;
         }
@@ -219,7 +221,7 @@ public sealed partial class Scene : Node3D
         string ph = G.Phase?.Id ?? "over"; double need = G.Need(g); int own = g.Owner; for (int i = 0; i < 4; i++) a[i] += (g.Amt[i] - a[i]) * Ease(7, dt); double all = a.Sum(); v.Band(4, own >= 0 ? Mats.Col[own] : new("f2f6ff"));
         if (g.Type == "amph" && ph is "mix" or "build" && g.Pair != null) { int p = g.Pair[0], q = g.Pair[1]; double m = Math.Min(a[p], a[q]) / need, y = m + Math.Abs(a[p] - a[q]) / need / 2; v.Band(0, Mats.Mix[p]); v.Band(1, Mats.Col[a[p] > a[q] ? p : q]); if (y < 0.01) v.None(); else v.Level(m, y, y, y); }
         else if (g.Type == "amph") { if (g.Done && own >= 0) v.None(); else v.Stack(a, 1 / Math.Max(all, 130)); }
-        else if (g.Type == "light") { if (G.Over && own >= 0) v.None(); else v.Stack(a, 0.25 / need); }
+        else if (g.Type == "light") { if (G.Over && own >= 0) v.None(); else v.Stack(a, (G is Campaign ? 1 : 0.25) / need); }
         else { int l = 0; for (int i = 1; i < 4; i++) if (a[i] > a[l]) l = i; double y = a[l] / need; v.Band(0, own == l ? Mats.MixD[l] : Mats.Col[l]); if (y < 0.01) v.None(); else v.Level(y, y, y, y); }
         v.Flush(); v.Sail(own); v.Spin?.RotateZ(-dt * (own >= 0 ? 1.1f : 0.25f));
         if (v.Beam != null) { bool on = (g.Done && ph != "over") || (G.Over && own >= 0) || (G.LightOk && ph != "final"); if (v.Beam.Visible != on) { v.Beam.Visible = on; v.Lamp.SetShaderParameter("tint", Mats.V(new Color(on ? "ffe45c" : "dfe9f5"))); } v.Beam.Rotation = new(0, t * 0.8f % Mathf.Tau, 0); }

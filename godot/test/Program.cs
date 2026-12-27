@@ -1,5 +1,6 @@
 // Prüft die Spielregeln ohne Godot. KARTE=atoll nimmt eine andere Karte (Maps.cs). Aufruf aus godot/test: dotnet run -c Release -- <Befehl>
 //   welt            Prüfsummen der Insel, zum Vergleich mit vergleich.js
+//   kampagne        jedes Level der Kampagne mit einer festen Zufallsfolge, zum Vergleich mit vergleich.js
 //   partie [run]    spielt Partien aus und gibt den Stand alle 10 s aus, zum Vergleich mit vergleich.js
 using System; using System.Diagnostics; using System.Globalization; using System.Linq; using Farbschlacht.Sim;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -15,6 +16,19 @@ else if (cmd == "partie")
     int run = args.Length > 1 ? int.Parse(args[1]) : 0; var g = new Game(7, run, rules: new Rules { Map = karte }); var sw = Stopwatch.StartNew(); long n = 0, top = 0; double next = 0;
     while (!g.Over && g.T < 1500) { long a = Stopwatch.GetTimestamp(); g.Mark(); g.Step(1 / 60.0); top = Math.Max(top, Stopwatch.GetTimestamp() - a); n++; g.Events.Clear(); g.Dirty.Clear(); if (g.T >= next) { next += 10; Console.WriteLine(Line(g)); } }
     Console.WriteLine("Ende " + Line(g) + " Sieger " + g.Ranking()[0]); Console.Error.WriteLine($"{n} Schritte, {sw.Elapsed.TotalMilliseconds / n:F3} ms je Schritt, längster {top * 1000.0 / Stopwatch.Frequency:F1} ms");
+}
+else if (cmd == "kampagne")
+{
+    foreach (var L in Level.All) foreach (string role in L.Role != "" ? new[] { L.Role } : Data.Roles.Select(r => r.Key).ToArray())
+    {
+        var g = new Campaign(L, 3, role); var h = g.Human; var z = new Rng(5); void Say() => Console.WriteLine($"{L.Id} {role} {g.T:F2} {string.Join(",", g.Count.Select(c => M.Round(c)))} {Hash(new[] { h.P[0], h.P[1], h.P[2], h.Tank, g.Ink, g.Time, g.Level })} {Hash(g.Amt.Select(x => (double)x))} Funde {g.Pots.Count(p => p.Used)} {g.Gems} Sprünge {g.Falls} Bomben {g.W.Goals.Count(o => o.Type == "bomb" && o.Face < 0)} {(g.Won ? "true" : "false")} {Hash(System.Text.Encoding.Unicode.GetBytes(g.Hint()).Select(x => (double)x))}"); Say();
+        for (int i = 1; i <= 5400; i++)
+        {
+            if (i % 30 == 1) { var T = World.TANG[g.W.Dir[h.Face]]; double a = z.Next() * 6.283, c = Math.Cos(a), s = Math.Sin(a); h.Wish = Enumerable.Range(0, 3).Select(k => World.DIRS[T[0]][k] * c + World.DIRS[T[2]][k] * s).ToArray(); h.Thick = z.Next() < 0.2; h.Act = z.Next() < 0.7; if (z.Next() < 0.02) g.StartPort(h); }
+            if (i % 900 == 0) { var f = g.Pots.Select(p => p.Face).Concat(g.W.Goals.Where(o => o.Pad.Count > 0).Select(o => o.Pad[0])).ToArray(); g.Place(h, f[i / 900 % f.Length], null); }
+            g.Mark(); g.Step(1 / 60.0); g.Events.Clear(); if (i % 600 == 0) Say();
+        }
+    }
 }
 else if (cmd == "stau") Stau.Lauf(args.Length > 1 ? double.Parse(args[1]) : 600, args.Length > 2); // stau [Sekunden] [alt]: Hänger und Rechenzeit bei stockendem Netz
 else if (cmd == "zeiten")

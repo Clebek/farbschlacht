@@ -26,8 +26,8 @@ public sealed class Settings
 
 public sealed partial class Menu : Control
 {
-    readonly Settings set; public Action OnStart, OnOpen, OnLeave, OnCopy, OnQuit, OnMusic; public Action<string> OnJoin, OnGfx, OnMap;
-    Button start, song; Control roomOff, roomOn; Label msg, code, mapNote; HFlowContainer who; readonly List<Button> teams = new(), roles = new(), maps = new(); readonly List<GfxRow> gfx = new(); Label cost; readonly Dictionary<string, (HSlider s, Label l)> sl = new();
+    readonly Settings set; public Action OnStart, OnOpen, OnLeave, OnCopy, OnQuit, OnMusic, OnCamp; public Action<string> OnJoin, OnGfx, OnMap;
+    Button start, song, camp; Label campNote; Control roomOff, roomOn; Label msg, code, mapNote; HFlowContainer who; readonly List<Button> teams = new(), roles = new(), maps = new(); readonly List<GfxRow> gfx = new(); Label cost; readonly Dictionary<string, (HSlider s, Label l)> sl = new();
     public Menu() { } public Menu(Settings s) { set = s; }
 
     public override void _Ready()
@@ -56,7 +56,8 @@ public sealed partial class Menu : Control
         list.AddChild(Kit.Button("Standardwerte", () => { foreach (var s in Settings.Sliders) sl[s.key].s.Value = s.std; }, 14)); list.Visible = false; Button fold = null; fold = Kit.Button("Regeln einstellen", () => { list.Visible = !list.Visible; fold.Text = list.Visible ? "Regeln zuklappen" : "Regeln einstellen"; }, 14);
         var g = new GfxRow(set, k => OnGfx(k)); gfx.Add(g);
         song = Kit.Button("", () => OnMusic()); song.SizeFlagsHorizontal = SizeFlags.ShrinkBegin; var title = Kit.Label("Farbschlacht", 60, white, Kit.Big); title.AddThemeColorOverride("font_shadow_color", Kit.Ink); title.AddThemeConstantOverride("shadow_offset_x", 0); title.AddThemeConstantOverride("shadow_offset_y", 5);
-        var all = Kit.V(14, title, Kit.Label("Deine Spur ist Straße, Vorrat und Schwachstelle zugleich. Bring Farbe in die weiße Stadt und lass dir den Rückweg nicht abschneiden.", 16, white, Kit.Text, true),
+        camp = Kit.Button("", () => OnCamp()); camp.CustomMinimumSize = new(0, 70); campNote = Kit.Label("", 14); var cb = Kit.V(0, Kit.Label("Einführungskampagne", 21, null, Kit.Big), campNote); cb.Alignment = BoxContainer.AlignmentMode.Center; camp.AddChild(Kit.Full(Kit.Pad(cb, 16, 4))); Kit.Paint(camp, new("ffc414"), Kit.Ink);
+        var all = Kit.V(14, title, Kit.Label("Deine Spur ist Straße, Vorrat und Schwachstelle zugleich. Bring Farbe in die weiße Stadt und lass dir den Rückweg nicht abschneiden.", 16, white, Kit.Text, true), camp,
             Kit.V(6, Head("Mit Freunden spielen"), Kit.H(10, Kit.Label("Dein Name", 16, white), name), roomOff, roomOn, msg), Kit.V(6, Head("Karte"), mr, mapNote), Kit.V(6, Head("Dein Team"), tr), Kit.V(6, Head("Deine Schnecke"), rr), Kit.V(6, Head("Grafik"), g), Kit.V(6, Head("Musik"), song), fold, list);
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ExpandFill }; scroll.AddChild(Kit.Wide(Kit.Pad(all, 6, 4)));
         start = Kit.Button("Allein spielen", () => OnStart(), 22, true); var left = Kit.V(12, scroll, Kit.H(12, Kit.Wide(start), Kit.Button("Spiel beenden", () => OnQuit())));
@@ -76,6 +77,7 @@ public sealed partial class Menu : Control
         cost.Text = $"Eigene Spur: gratis und schnell. Weißer Boden: 1 Farbe pro Schritt. Fremde Farbe sperrt den Weg: Durch kommst du nur, wenn du sie übermalst, je nach Dicke für {set.V["o1"]}, {set.V["o2"]} oder {set.V["o3"]} Farbe pro Schritt.";
     }
     public void Refresh() => Repaint();
+    public void CampText(string t, bool on) { campNote.Text = t; camp.Disabled = !on; }
     public void SongText(string t) => song.Text = t;
     public void Say(string t) { msg.Text = t; msg.Visible = t != ""; }
     public void StartText(string t) { if (start.Text != t) start.Text = t; }

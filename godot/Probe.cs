@@ -30,7 +30,14 @@ public sealed partial class Main
     /// <summary>Schritte wie „spiel@60“: Partie starten, wenn nötig, und bis Sekunde 60 vorspulen; die eigene Schnecke läuft von selbst.</summary>
     public void Do(string what)
     {
-        var p = what.Split('@'); double t = p.Length > 1 ? double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture) : 0; if (p[0] == "menu") return; if (p[0] == "menumusik") { Songs(true); return; } Songs(false); if (state == "menu") Start();
+        var p = what.Split('@'); double t = p.Length > 1 ? double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture) : 0; if (p[0] == "menu") return;
+        if (p[0] == "kampagne") { Levels(0); return; } if (p[0].StartsWith("level:")) // „level:5“ oder „level:5:-1:9:-1:3@2“: Level starten, Schnecke auf ein Feld setzen (Richtung 0 bis 5), so viele Sekunden geradeaus kriechen; „level:1:sieg“ zeigt das Ergebnis
+        {
+            var o = p[0].Split(':'); Level(int.Parse(o[1]) - 1, "all"); if (hud.Map) { hud.Map = false; }
+            if (o.Length > 2 && o[2] == "sieg") { camp.Pearls[0].Used = true; camp.Human.Tank = 99; foreach (var x in game.W.Goals) if (x.Type != "bomb") { x.Amt[game.Human.Team] = x.Fix - 1; camp.Place(game.Human, x.Pad[0], null); } keys.Add(Key.Space); for (int i = 0; i < 90; i++) Frame(0.05, 0.05); keys.Clear(); return; }
+            if (o.Length > 2) { var q = o.Skip(2).Select(int.Parse).ToArray(); camp.Place(game.Human, game.W.At(q[0] + World.MID, q[1], q[2] + World.MID, q[3]), new double[] { q[3] < 2 ? 0 : 1, q[3] < 2 ? 1 : 0, 0 }); game.Human.LastFace = -1; view.Snap = true; keys.Add(Key.W); for (int i = 0; i < t * 20; i++) Frame(0.05, 0.05); keys.Clear(); for (int i = 0; i < 20; i++) Frame(0.05, 0.05); } return;
+        }
+        if (p[0].StartsWith("von_oben")) { hud.Map = true; view.Mode = "map"; view.Orbit = -0.9f + Mathf.Pi; return; } if (p[0] == "menumusik") { Songs(true); return; } Songs(false); if (state == "menu") Start();
         if (p[0] == "musik") { Songs(true); return; } if (p[0] == "pause") { Pause(true); return; } if (state == "pause") Pause(false); bool map = p[0] == "karte"; if (hud.Map != map) { hud.Map = map; view.Mode = map ? "map" : "play"; view.Snap = !map; }
         if (p[0].StartsWith("ort:")) // „ort:7:6:3“: eigene Schnecke auf den Boden an dieser Stelle setzen (von der Mitte aus gezählt, Höhe des Bodens), Blick zur Mitte
         {

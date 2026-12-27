@@ -21,7 +21,7 @@ public sealed partial class Hud : Control
 
     readonly Scene view; readonly Sound snd; public Game Game; public Match Match; public SocketLink Link; public bool Map; public int Tut; double tutT, slow; int lastTick = -1; float time;
     sealed class Mark { public PanelContainer Box; public Label Text; public string T = "", K = ""; public bool Live; } readonly Dictionary<string, Mark> marks = new(); Control markBox; VBoxContainer scores, mates, toasts;
-    PanelContainer ev, evKind, alarm, hint, net, line; Label evKindT, evTitle, evTime, evText, alHead, alText, alYou, netT, lineT, tankName; PanelContainer alYouBox; Bar evBar; HBoxContainer evGoals; VBoxContainer evCol; bool slim; Jar jar; RichTextLabel hintT; string hintTxt; ColorRect glow; ShaderMaterial glowMat;
+    RichTextLabel keysT; Label campA, campB; HBoxContainer campRow; Campaign Camp => Game as Campaign; PanelContainer ev, evKind, alarm, hint, net, line; Label evKindT, evTitle, evTime, evText, alHead, alText, alYou, netT, lineT, tankName; PanelContainer alYouBox; Bar evBar; HBoxContainer evGoals; VBoxContainer evCol; bool slim; Jar jar; RichTextLabel hintT; string hintTxt; ColorRect glow; ShaderMaterial glowMat;
     readonly List<(PanelContainer box, Label val)> sc = new(); sealed class Mate { public Snail S; public PanelContainer Box; public Label Name, Do; public Bar Bar; public bool? Sos; } readonly List<Mate> mt = new(); sealed class EvGoal { public Label L; public Bar[] B; public VBoxContainer Box; } EvGoal[] eg = Array.Empty<EvGoal>(); string egFor;
     public Hud() { } public Hud(Scene v, Sound s) { view = v; snd = s; }
 
@@ -33,18 +33,20 @@ public sealed partial class Hud : Control
         glowMat = new ShaderMaterial { Shader = new Shader { Code = "shader_type canvas_item; uniform vec4 col : source_color; uniform vec2 size; void fragment(){ vec2 p = UV * size; float d = min(min(p.x, size.x - p.x), min(p.y, size.y - p.y)); float k = 1.0 - smoothstep(0.0, 105.0, d); COLOR = vec4(col.rgb, col.a * k * k); }" } };
         glow = Kit.Full(new ColorRect { Material = glowMat, MouseFilter = MouseFilterEnum.Ignore, Visible = false }); AddChild(glow); markBox = Kit.Full(new Control { MouseFilter = MouseFilterEnum.Ignore }); AddChild(markBox);
         scores = Kit.Pin(Kit.V(6), 0, 0, 16, 16); AddChild(scores); mates = Kit.Pin(Kit.V(6), 1, 0, -16, 16); AddChild(mates); toasts = Kit.Pin(Kit.V(6), 0, 0, 16, 206); AddChild(toasts);
-        evKindT = Kit.Label("", 14, W, Kit.Black); evKind = Kit.Panel(Kit.Box(Kit.Sea, 0, 8, 9, 2), evKindT); evKind.SizeFlagsVertical = SizeFlags.ShrinkCenter; evTitle = Kit.Wide(Kit.Label("", 22, null, Kit.Big)); evTime = Kit.Label("", 24, null, Kit.Big); evText = Kit.Label("", 15, null, Kit.Text, true); evBar = new Bar(9, 0, 4); evGoals = Kit.H(10);
+        evKindT = Kit.Label("", 14, W, Kit.Black); evKind = Kit.Panel(Kit.Box(Kit.Sea, 0, 8, 9, 2), evKindT); evKind.SizeFlagsVertical = SizeFlags.ShrinkCenter; evTitle = Kit.Wide(Kit.Label("", 22, null, Kit.Big)); evTime = Kit.Label("", 24, null, Kit.Big); evText = Kit.Label("", 15, null, Kit.Text, true); evBar = new Bar(9, 0, 4); evGoals = Kit.H(10); campRow = Kit.H(8, Kit.Panel(Kit.Box(Kit.Soft, 0, 8, 10, 2), campA = Kit.Label("", 15)), Kit.Panel(Kit.Box(Kit.Soft, 0, 8, 10, 2), campB = Kit.Label("", 15))); campRow.Visible = false;
         alHead = Kit.Wide(Kit.Label("", 22, null, Kit.Big)); alText = Kit.Label("", 15, null, null, true); alYou = Kit.Label("", 16, null, Kit.Black); alYouBox = Kit.Panel(new StyleBoxEmpty(), alYou); alYouBox.SizeFlagsVertical = SizeFlags.ShrinkCenter; alarm = Kit.Panel(Kit.Box(Kit.Red, 0, 12, 12, 5), Kit.V(0, Kit.H(10, alHead, alYouBox), alText)); alarm.Visible = false;
-        ev = Kit.Pin(Kit.Panel(EvBox(false), evCol = Kit.V(6, Kit.H(10, evKind, evTitle, evTime), evText, evBar, evGoals, alarm)), 0.5f, 0, 0, 16); ev.GrowVertical = GrowDirection.End; ev.CustomMinimumSize = new(520, 0); AddChild(ev);
+        ev = Kit.Pin(Kit.Panel(EvBox(false), evCol = Kit.V(6, Kit.H(10, evKind, evTitle, evTime), evText, evBar, evGoals, campRow, alarm)), 0.5f, 0, 0, 16); ev.GrowVertical = GrowDirection.End; ev.CustomMinimumSize = new(520, 0); AddChild(ev);
         jar = new Jar(); tankName = Kit.Label("", 16); lineT = Kit.Label("", 15); line = Kit.Panel(Kit.Box(W, 0, 9, 10, 2), lineT); var side = Kit.V(4, Kit.Panel(Kit.Box(W, 0, 9, 10, 2), tankName), line); side.SizeFlagsVertical = SizeFlags.ShrinkEnd; foreach (var c in side.GetChildren()) ((Control)c).SizeFlagsHorizontal = SizeFlags.ShrinkBegin; AddChild(Kit.Pin(Kit.H(12, jar, side), 0, 1, 16, -16));
         netT = Kit.Label("", 14); net = Kit.Pin(Kit.Panel(Kit.Box(W, 3, 12, 10, 2), netT), 0, 1, 16, -156); AddChild(net);
         hintT = Kit.Rich("", 18, W, false, true); hintT.AddThemeFontOverride("normal_font", Kit.Bold); hint = Kit.Pin(Kit.Panel(Kit.Box(Kit.Ink, 0, 14, 18, 9), hintT), 0.5f, 1, 0, -74); hint.GrowVertical = GrowDirection.Begin; hint.Visible = false; AddChild(hint);
-        AddChild(Kit.Pin(Kit.Panel(Kit.Box(new Color(1, 1, 1, 0.85f), 0, 12, 12, 6), Kit.Rich("[k]Leertaste[/k] abgeben   [k]Umschalt[/k] dick malen   [k]Q[/k] Hilfe   [k]R[/k] Rückteleport   [k]M[/k] Überblick   [k]J[/k] Musik   [k]Esc[/k] Pause", 14, Kit.Ink, false)), 1, 1, -16, -16));
+        AddChild(Kit.Pin(Kit.Panel(Kit.Box(new Color(1, 1, 1, 0.85f), 0, 12, 12, 6), keysT = Kit.Rich("", 14, Kit.Ink, false)), 1, 1, -16, -16));
     }
 
     public void Begin() { Tut = 0; tutT = 0; Map = false; lastTick = -1; foreach (var c in toasts.GetChildren()) c.QueueFree(); Build(); }
+    const string KEYS = "[k]Leertaste[/k] abgeben   [k]Umschalt[/k] dick malen   {0}   [k]M[/k] Überblick   [k]J[/k] Musik   [k]Esc[/k] Pause";
     public void Build()
     {
+        bool solo = Camp != null; scores.Visible = mates.Visible = !solo; campRow.Visible = solo; toasts.OffsetTop = toasts.OffsetBottom = solo ? 16 : 206; keysT.Text = Kit.Keys(string.Format(KEYS, solo ? "[k]R[/k] zurück" : "[k]Q[/k] Hilfe   [k]R[/k] Rückteleport"), false);
         var h = Game?.Human; if (h == null) return; foreach (var m in marks.Values) m.Box.QueueFree(); marks.Clear(); foreach (var c in scores.GetChildren()) c.QueueFree(); foreach (var c in mates.GetChildren()) c.QueueFree(); sc.Clear(); mt.Clear(); egFor = null;
         for (int i = 0; i < 4; i++) { var v = Kit.Label("0", 22, null, Kit.Big); v.HorizontalAlignment = HorizontalAlignment.Right; var b = Kit.Box(Mats.Col[i], 3, 14, 12, 2); if (i == h.Team) { b.ShadowColor = Colors.White; b.ShadowSize = 4; } var p = Kit.Panel(b, Kit.H(10, Kit.Wide(Kit.Label(Data.Teams[i], 14)), v)); p.CustomMinimumSize = new(124, 0); scores.AddChild(p); sc.Add((p, v)); }
         foreach (var s in Game.Snails.Where(s => s.Team == h.Team && s != h)) { var m = new Mate { S = s, Name = Kit.Label(s.Name, 14, null, Kit.Black), Do = Kit.Label("", 14, null, Kit.Text), Bar = new Bar(7, 0, 3) }; m.Box = Kit.Panel(Kit.Box(Colors.White, 3, 12, 10, 4), Kit.V(1, Kit.H(6, m.Name, m.Do), m.Bar)); m.Box.CustomMinimumSize = new(184, 0); mates.AddChild(m.Box); mt.Add(m); }
@@ -78,14 +80,20 @@ public sealed partial class Hud : Control
     void Marks()
     {
         var G = Game; var h = G.Human; var p = G.Phase; int T = h.Team; if (p == null || h.Gull) return; double D(Goal g) => M.Hypot(g.X - h.P[0], g.Z - h.P[2]);
-        var close = !G.Heat ? null : G.W.Goals.Where(g => g.Pad.Any(f => G.Conn[T][f] && G.Area[f * World.NT + T] > 0.2f) && G.Accepts(g, T) > 0).OrderBy(D).Take(3).ToArray();
+        var L = Camp; bool heat = G.Heat && L == null; var close = !heat ? null : G.W.Goals.Where(g => g.Pad.Any(f => G.Conn[T][f] && G.Area[f * World.NT + T] > 0.2f) && G.Accepts(g, T) > 0).OrderBy(D).Take(3).ToArray();
+        double D3(Goal g) => M.Hypot(g.X - h.P[0], g.Y - h.P[1], g.Z - h.P[2]); var near = L == null ? null : G.W.Goals.Where(g => g.Type == "bomb" && g.Face >= 0).OrderBy(D3).FirstOrDefault(); // in der Kampagne nur die nächste Bombe zeigen
         foreach (var g in G.W.Goals)
         {
-            double room = G.Accepts(g, T); if (room <= 0) continue; double d = D(g); bool mine = g.Team == T, main = !g.Perm || G.Heat || mine; double y = g.Y + view.Goals[g.Id].H; string t, left = ((int)Math.Ceiling(room)).ToString();
-            if (G.Heat) { if (!close.Contains(g)) continue; t = g.Type == "amph" ? "Amphore" : g.Name; } else if (mine) t = $"{g.Name}: noch {left}"; else if (main) t = (g.Type == "amph" ? g.Name.Split(' ').ElementAtOrDefault(1) ?? g.Name : g.Name) + (room < 900 ? ": noch " + left : ""); else { if (d > (g.Type == "bomb" ? 30 : 17) && !Map) continue; t = g.Type == "bomb" ? $"Farbbombe: noch {left}" : $"{g.Name} {(int)g.Amt[T]}/{G.Need(g):0}"; }
-            Put("g" + g.Id, g.X, y, g.Z, t, "", mine && !G.Heat ? Mats.Col[T] : main ? g.Pair != null && p.Id == "mix" ? Mats.Mix[g.Pair[0]] : KIND[p.Kind].col : g.Owner >= 0 ? Mats.Col[g.Owner] : Mats.Steel, main);
+            if (near != null && g.Type == "bomb" && g != near) continue;
+            double room = G.Accepts(g, T); if (room <= 0) continue; double d = D(g); bool mine = g.Team == T, main = !g.Perm || heat || mine; double y = g.Y + (g.Type == "bomb" && g.Dir == 3 ? -2.2 : view.Goals[g.Id].H); string t, left = ((int)Math.Ceiling(room)).ToString();
+            if (heat) { if (!close.Contains(g)) continue; t = g.Type == "amph" ? "Amphore" : g.Name; } else if (mine) t = $"{g.Name}: noch {left}"; else if (main) t = (g.Type == "amph" ? g.Name.Split(' ').ElementAtOrDefault(1) ?? g.Name : g.Name) + (room < 900 ? ": noch " + left : ""); else { if (d > (g.Type == "bomb" ? 30 : 17) && !Map) continue; t = g.Type == "bomb" ? $"Farbbombe: noch {left}" : $"{g.Name} {(int)g.Amt[T]}/{G.Need(g):0}"; }
+            Put("g" + g.Id, g.X, y, g.Z, t, "", mine && !heat ? Mats.Col[T] : main ? g.Pair != null && p.Id == "mix" ? Mats.Mix[g.Pair[0]] : KIND[p.Kind].col : g.Owner >= 0 ? Mats.Col[g.Owner] : Mats.Steel, main);
         }
-        var b = G.W.Bases[T]; if (h.Tank < h.Cap * 0.4 || Map) Put("base", b.X, b.Y + 4, b.Z, "Basis", "base", Mats.Col[T], true);
+        var b = G.W.Bases[T]; if (b.Start == null && (h.Tank < h.Cap * 0.4 || Map)) Put("base", b.X, b.Y + 4, b.Z, "Basis", "base", Mats.Col[T], true);
+        if (L != null) for (int i = 0; i < L.Pots.Length; i++)
+        {
+            var o = L.Pots[i]; if (o.Used) continue; var C = G.W.C; int f = o.Face * 3; var n = World.DIRS[G.W.Dir[o.Face]]; if (Map || M.Hypot(C[f] - h.P[0], C[f + 1] - h.P[1], C[f + 2] - h.P[2]) < 13) Put("t" + i, C[f] + n[0] * 1.3, C[f + 1] + (n[1] < 0 ? -1.6 : 1.3), C[f + 2] + n[2] * 1.3, $"Farbtopf: {o.V:0}", "base", new("ffc414"));
+        }
         foreach (var s in G.Snails)
         {
             if (s == h) continue; double d = Far(s, h);
@@ -98,6 +106,7 @@ public sealed partial class Hud : Control
 
     string Hint()
     {
+        if (Camp is { } L) return System.Text.RegularExpressions.Regex.Replace(L.Hint(), @"\[(.+?)\]", "[k]$1[/k]");
         var G = Game; var h = G.Human; var W = G.W; bool home = W.BaseOf[h.Face] == h.Team; int gi = W.PadOf[h.Face]; var g = gi >= 0 ? W.Goals[gi] : null;
         if (h.Gull) return $"Die Flut hat dich erwischt! Eine Möwe bringt dich in {Math.Ceiling(h.Port)} s zur Basis. Deine Farbe ist weg."; if (W.Low[h.Face] != 0 && G.Level > 0.8 && G.Level <= World.FLOOD && G.Phase.Tide) return "Das Wasser steigt! Kriech an der Wand nach oben.";
         if (h.Port > 0) return $"Rückteleport: noch {Math.Ceiling(h.Port)} s. Bewegen bricht ab."; var m = G.Snails.FirstOrDefault(s => s.Team == h.Team && s != h && s.Distress && Game.Near(s, h, 2.4)); if (m != null && h.Tank > 1) return $"[k]Leertaste[/k] halten: {m.Name} Farbe geben";
@@ -116,8 +125,9 @@ public sealed partial class Hud : Control
         if (Tut == 0 && h.Moving) { if ((tutT += dt) > 2.5) Tut = 1; } else if (Tut == 1 && W.Dir[h.Face] != 2) { if ((tutT += dt) > 3.2) Tut = 2; } else if (Tut == 2 && h.Giving == 1) { Tut = 3; tutT = 0; } else if (Tut == 3 && (tutT += dt) > 14) Tut = 4;
         if (glow.Visible) glowMat.SetShaderParameter("col", new Color(warn, 0.62f + 0.27f * Mathf.Sin(time * Mathf.Pi))); foreach (var m in mt) if (m.Sos == true) { m.Box.PivotOffset = m.Box.Size / 2; m.Box.Scale = Vector2.One * (1.025f + 0.025f * Mathf.Sin(time * 6)); }
         if ((slow -= dt) > 0) return; slow = 0.12;
-        bool home = W.BaseOf[h.Face] == h.Team, cut = !h.Lk && !home; Set(lineT, home ? f < 1 ? "Tankt auf …" : "Voll" : h.Lk ? "Weg zur Basis frei" : "Von der Basis abgeschnitten"); if (cut != wasCut) { wasCut = cut; Skin(line, Kit.Box(cut ? Kit.Ink : Colors.White, 0, 9, 10, 2)); lineT.AddThemeColorOverride("font_color", cut ? Colors.White : Kit.Ink); }
+        bool home = W.BaseOf[h.Face] == h.Team, cut = !h.Lk && !home && Camp?.L.Base is not null | Camp == null; Set(lineT, cut ? "Von der Basis abgeschnitten" : Camp is { L.Base: null } ? G.Heat ? "Neue Farbe hält nicht" : "Farbtöpfe füllen dich auf" : home ? f < 1 ? "Tankt auf …" : "Voll" : h.Lk ? "Weg zur Basis frei" : "Von der Basis abgeschnitten"); if (cut != wasCut) { wasCut = cut; Skin(line, Kit.Box(cut ? Kit.Ink : Colors.White, 0, 9, 10, 2)); lineT.AddThemeColorOverride("font_color", cut ? Colors.White : Kit.Ink); }
         string x = Hint(); if (x != hintTxt) { hintTxt = x; hintT.Text = Kit.Keys(x, true); hint.Visible = x != ""; hint.ResetSize(); }
+        if (Camp is { } L) { CampInfo(L, h, p, home, f); return; }
         var (kn, kc) = KIND[p.Kind]; bool fin = p.Id == "final"; if (evKindT.Text != kn) { evKindT.Text = kn; Skin(evKind, Kit.Box(kc, 0, 8, 9, 2)); } Set(evTitle, p.Title); Set(evText, p.Text); Set(evTime, fin ? "" : Math.Max(0, Math.Ceiling(G.Left)).ToString()); evTime.Modulate = Colors.White; evTime.AddThemeColorOverride("font_color", !fin && G.Left < 10 && p.Kind != "rain" ? Kit.Red : Kit.Ink); evBar.Visible = !fin; evBar.One(G.Left / Math.Max(0.01, G.Dur), kc);
         Alarm(G, h); EvGoals(G, p); ev.ResetSize();
         net.Visible = Link != null; if (Link != null) { bool bad = Match.Role == "client" && Time.GetTicksUsec() / 1000.0 - Match.LastPk > 1000; Set(netT, Link.Peers.Count == 0 ? "Allein im Raum " + Link.Code : bad ? "Verbindung hakt …" : Match.Role == "host" ? $"Raum {Link.Code}, du leitest" : $"Raum {Link.Code}, {Math.Round(Match.Rtt / 10) * 10} ms"); if (bad != wasBad) { wasBad = bad; Skin(net, Kit.Box(bad ? Kit.Ink : Colors.White, 3, 12, 10, 2)); netT.AddThemeColorOverride("font_color", bad ? Colors.White : Kit.Ink); } net.ResetSize(); }
@@ -129,6 +139,12 @@ public sealed partial class Hud : Control
         }
     }
     bool wasCut, wasBad; Color warn;
+    void CampInfo(Campaign G, Snail h, Phase p, bool home, double f)
+    {
+        var L = G.L; bool wet = p.Kind == "rain"; string kn = wet ? "Regen" : "Level " + (Array.IndexOf(Level.All, L) + 1); if (evKindT.Text != kn) { evKindT.Text = kn; Skin(evKind, Kit.Box(KIND[wet ? "rain" : "calm"].col, 0, 8, 9, 2)); } Set(evTitle, L.Title); Set(evText, L.Text); Set(evTime, L.Rain != null ? Math.Max(0, Math.Ceiling(G.Left)).ToString() : ""); evTime.AddThemeColorOverride("font_color", Kit.Ink); evGoals.Visible = false;
+        Set(campA, $"Perlen {G.Gems} von {G.Pearls.Length}"); Set(campB, L.Star == "ink" ? $"Farbe {G.Best:0}, Stern bis {L.Max:0}" : $"Zeit {Level.Clock(G.Best)}, Stern bis {Level.Clock(L.Max)}").AddThemeColorOverride("font_color", G.Best > L.Max ? new("7a869f") : Kit.Ink);
+        Alarm(G, h); if (G.Time > 12) Slim(true); evBar.Visible = net.Visible = false; ev.ResetSize();
+    }
 
     void EvGoals(Game G, Phase p)
     {
@@ -152,7 +168,7 @@ public sealed partial class Hud : Control
     // Vorwarnung mit Countdown: Was kommt, und sitze ich dann fest?
     void Alarm(Game G, Snail h)
     {
-        var n = G.Alarm; bool on = n != null && G.Left <= Data.Warn && !(n.Id == "storm" && G.W.Goals[0].Done); alarm.Visible = glow.Visible = on; Slim(on); if (!on) { lastTick = -1; return; }
+        var n = G.Alarm; bool on = n != null && G.Left <= G.WarnTime && !(n.Id == "storm" && G.W.Goals[0].Done); alarm.Visible = glow.Visible = on; Slim(on); if (!on) { lastTick = -1; return; }
         int sec = (int)Math.Max(0, Math.Ceiling(G.Left)); var (name, txt) = ALARM.TryGetValue(n.Id, out var a) ? a : ALARM[n.Kind]; bool tide = n.Kind == "tide", heat = n.Kind == "heat", safe = tide ? G.W.Low[h.Face] == 0 : h.Lk || G.W.BaseOf[h.Face] == h.Team;
         warn = heat ? new("ff8a00") : tide ? new("0a6fae") : new("3d5a8c"); glowMat.SetShaderParameter("size", Size); Skin(alarm, Kit.Box(warn, 0, 12, 12, 5)); var fg = heat ? Kit.Ink : Colors.White; Set(alHead, $"{name} in {sec} s").AddThemeColorOverride("font_color", fg); Set(alText, tide ? G.W.Map.Tide : txt).AddThemeColorOverride("font_color", fg);
         Set(alYou, tide ? safe ? "Du bist hoch genug." : "Du bist zu tief!" : safe ? "Du hast Anschluss." : "Du bist abgeschnitten!").AddThemeColorOverride("font_color", safe ? fg : new("c3122f")); Skin(alYouBox, safe ? new StyleBoxEmpty() : Kit.Box(Colors.White, 0, 8, 10, 1));
