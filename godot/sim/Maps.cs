@@ -14,11 +14,11 @@ public sealed record MapInfo(string Id, string Name, string Info, float[] Tint, 
     {
         new("insel", "Inselstadt", "Gassen, Hügel, Grotten und Brücken", new[] { 1f, 1, 1 },
             "Kriech einen Turm hoch: Über die Brücken kommst du auf den Hügel und den anderen aus dem Weg.", "Strand, Grotten und Tunnel laufen voll. Geht nach oben!"),
-        new("atoll", "Inselkette", "Neun Inseln: Jede Flut verschluckt die Sandbänke, nur die Brücken bleiben", new[] { 1, 0.985f, 0.95f },
+        new("atoll", "Inselkette", "Neun Inseln, Flut schluckt die Sandbänke", new[] { 1, 0.985f, 0.95f },
             "Die Sandbank führt direkt zur Mittelinsel. Bei Flut verschwindet sie samt Farbe, dann bleiben nur die Brücken.", "Alle Sandbänke gehen unter. Rauf auf eine Insel!"),
         new("schlucht", "Schlucht", "Drei Stockwerke: Flussbett, Höhlen und Felsbögen", new[] { 1, 0.90f, 0.79f },
             "Durch die Höhlen im Fels geht es zu den Nachbarn, und kein Regen wäscht dort eure Wege weg. Oben warten die Kuppeln.", "Der Fluss füllt die Schlucht. Kriech die Felswand hoch!"),
-        new("gaerten", "Himmelsgärten", "Schwebende Terrassen, auch kopfüber begehbar und dort regensicher", new[] { 0.93f, 0.985f, 0.925f },
+        new("gaerten", "Himmelsgärten", "Schwebende Terrassen, kopfüber regensicher", new[] { 0.93f, 0.985f, 0.925f },
             "Kriech über den Rand auf die Unterseite: Kopfüber kommst du an den anderen vorbei, und Regen erreicht dich dort nicht.", "Die Sandwege laufen voll. Kriech an einer Säule hoch!"),
     };
     public static int Index(string id) => Array.FindIndex(All, m => m.Id == id);

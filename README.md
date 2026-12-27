@@ -54,6 +54,7 @@ Die Browser-Fassung ist eine reine Webseite ohne Build-Schritt. Lokal starten: `
 | Datei | Inhalt |
 | --- | --- |
 | `sim.js` | Spielregeln und Computerschnecken, ohne Grafik |
+| `karten.js` | Auswählbare Karten. Gegenstück im Programm: `godot/sim/Maps.cs`, immer beide ändern |
 | `net.js` | Gemeinsamer Spielstand, unabhängig von der Art der Verbindung |
 | `film.js` | Aufzeichnung und Zeitraffer der Partie |
 | `link.js` | Verbindung zwischen den Browsern (eigener Server oder WebRTC über PeerJS), Räume und Codes |
@@ -65,6 +66,8 @@ Die Browser-Fassung ist eine reine Webseite ohne Build-Schritt. Lokal starten: `
 | `vendor/` | Three.js, PeerJS und Schriften mit Lizenzen |
 | `test/netztest.js` | Simuliert mehrere Spieler mit Verzögerung und Paketverlust: `node test/netztest.js` |
 | `test/rollentest.js` | Vergleicht die Rollen in Testpartien: `node test/rollentest.js` |
+
+Beide Tests und der Vergleich in `godot/test/` nehmen die Karte aus der Umgebungsvariable `KARTE`, zum Beispiel `KARTE=atoll node test/rollentest.js`.
 
 ## Eigener Spielserver
 Der Ordner `server/` enthält einen kleinen Server, der die Nachrichten eines Raums weiterreicht. Er läuft im Gratis-Tarif von Cloudflare und kennt weder Spielregeln noch speichert er etwas.

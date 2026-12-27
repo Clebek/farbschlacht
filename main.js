@@ -102,7 +102,7 @@ function levelDone() {
 $('ceNext').onclick = () => { if (pickL === LEVELS.length - 1) menu(); else level(pickL + 1); }; $('ceAgain').onclick = $('redo').onclick = () => level(pickL); $('ceList').onclick = () => { menu(); openCamp(pickL); };
 const kbd = t => t.replace(/\[(.+?)\]/g, OPEN + '$1' + SHUT);
 function campHud(G, h, f) {
-  const L = camp.L, k = L.star[0], v = k === 'ink' ? G.ink : G.time, wet = G.phase.kind === 'rain', base = G.W.base[h.face] === h.team; $('event').classList.toggle('slim', G.time > 12);
+  const L = camp.L, k = L.star[0], v = k === 'ink' ? G.ink : G.time, wet = G.phase.kind === 'rain', base = G.W.base[h.face] === h.team; $('event').classList.toggle('slim', G.time > 12 || !$('alarm').hidden);
   $('event').style.setProperty('--k', wet ? KIND.rain[1] : KIND.calm[1]); $('evKind').textContent = wet ? 'Regen' : 'Level ' + (pickL + 1); $('evTitle').textContent = L.title; $('evText').textContent = L.text; $('evTime').textContent = L.rain ? Math.max(0, Math.ceil(G.left)) : ''; $('evTime').classList.remove('hot'); $('evBar').hidden = true;
   const t = `<span>Perlen ${G.gems} von ${G.pearls.length}</span><span class="${v > L.star[1] ? 'off' : ''}">${k === 'ink' ? `Farbe ${Math.round(v)}, Stern bis ${L.star[1]}` : `Zeit ${Kampagne.clock(v)}, Stern bis ${Kampagne.clock(L.star[1])}`}</span>`; if ($('evGoals').innerHTML !== t) $('evGoals').innerHTML = t;
   $('tankLine').textContent = L.base ? (base ? (f < 1 ? 'Tankt auf …' : 'Voll') : h.lk ? 'Weg zur Basis frei' : 'Von der Basis abgeschnitten') : G.heat ? 'Neue Farbe hält nicht' : 'Farbtöpfe füllen dich auf'; $('tankLine').classList.toggle('cut', !!L.base && !base && !h.lk);
@@ -255,11 +255,11 @@ function hud(dt) {
 }
 // Vorwarnung mit Countdown: Was kommt, und sitze ich dann fest?
 let lastTick = 0;
-const ALARM = { heat: ['Mittagshitze', 'Dann hält keine neue Farbe. Schließt Lücken und bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen. Geht nach Hause oder bleibt auf dicken Spuren.'], tide: ['Flut'], storm: ['Unwetter', 'Nur ein voller Leuchtturm hält es auf. Es wäscht auch starke Wege weg.'] };
+const ALARM = { heat: ['Mittagshitze', 'Neue Farbe hält dann nicht. Bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen, dicke halten.'], tide: ['Flut'], storm: ['Unwetter', 'Trifft auch starke Wege. Nur ein voller Leuchtturm hilft.'] };
 function alarm(G, h) {
-  const n = G.alarm, on = !!n && G.left <= G.warn && !(n.id === 'storm' && G.W.goals[0].done), box = $('alarm'); if (box.hidden === on) box.hidden = !on; $('hud').classList.toggle('warn', on); if (!on) return;
+  const n = G.alarm, on = !!n && G.left <= G.warn && !(n.id === 'storm' && G.W.goals[0].done), box = $('alarm'); if (box.hidden === on) box.hidden = !on; $('hud').classList.toggle('warn', on); $('event').classList.toggle('slim', on); if (!on) return;
   const sec = Math.max(0, Math.ceil(G.left)), [name, txt] = ALARM[n.id] || ALARM[n.kind], tide = n.kind === 'tide', safe = tide ? !G.W.low[h.face] : h.lk || G.W.base[h.face] === h.team;
-  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : tide ? '#0a6fae' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = tide ? G.W.map.tide : camp ? 'Dünne Wege unter freiem Himmel werden weggewaschen, dicke halten.' : txt; $('alYou').textContent = tide ? (safe ? 'Du bist hoch genug.' : 'Du bist zu tief: schnell nach oben!') : safe ? 'Du hast Anschluss zur Basis.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
+  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : tide ? '#0a6fae' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = tide ? G.W.map.tide : txt; $('alYou').textContent = tide ? (safe ? 'Du bist hoch genug.' : 'Du bist zu tief!') : safe ? 'Du hast Anschluss.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
   if (sec <= 5 && sec !== lastTick) snd(880, 0.1, 0.1, 'square'); lastTick = sec;
 }
 let lastBlop = 0, boomT = -99;
