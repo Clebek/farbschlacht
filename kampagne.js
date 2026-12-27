@@ -121,7 +121,7 @@ class Solo extends Game {
   result() { const [k, max] = this.W.level.star, v = k === 'ink' ? this.ink : this.time; return { stars: [true, this.gems === this.pearls.length, v <= max], ink: Math.round(this.ink), time: Math.round(this.time), gems: this.gems }; }
 }
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const goalText = L => L.star[0] === 'ink' ? `höchstens ${L.star[1]} Farbe vermalen` : `in höchstens ${clock(L.star[1])} Minuten schaffen`;
+const goalText = L => L.star[0] === 'ink' ? `Höchstens ${L.star[1]} Farbe vermalen` : `In höchstens ${clock(L.star[1])} Minuten schaffen`;
 const api = { LEVELS, Solo, world, clock, goalText, DN };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; root.Kampagne = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

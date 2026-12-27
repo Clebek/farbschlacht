@@ -198,7 +198,9 @@ function mark(id, x, y, z, html, cls, col, always) {
 function goalMarks() {
   const G = game, h = G.human, p = G.phase; marks.forEach(m => m.live = false); if (!p || h.gull) return;
   const close = G.heat && !camp ? G.W.goals.filter(g => g.pad.some(f => G.conn[h.team][f] && G.area[f * Sim.NT + h.team] > 0.2) && G.accepts(g, h.team) > 0).sort((a, b) => Math.hypot(a.x - h.p[0], a.z - h.p[2]) - Math.hypot(b.x - h.p[0], b.z - h.p[2])).slice(0, 3) : [];
+  const near = camp && G.W.goals.filter(g => g.type === 'bomb' && g.face >= 0).sort((a, b) => Math.hypot(a.x - h.p[0], a.y - h.p[1], a.z - h.p[2]) - Math.hypot(b.x - h.p[0], b.y - h.p[1], b.z - h.p[2]))[0]; // in der Kampagne nur die nächste Bombe zeigen
   for (const g of G.W.goals) {
+    if (near && g.type === 'bomb' && g !== near) continue;
     const room = G.accepts(g, h.team), d = Math.hypot(g.x - h.p[0], g.z - h.p[2]); if (room <= 0) continue; const mine = g.team === h.team, main = !g.perm || G.heat || mine, y = g.y + (g.type === 'bomb' && g.dir === 3 ? -2.2 : view.goals[g.id].h), need = G.need(g);
     let t; if (G.heat && !camp) { if (!close.includes(g)) continue; t = g.type === 'amph' ? 'Amphore' : g.name; } else if (mine) t = `${g.name}: noch ${Math.ceil(room)}`; else if (main) t = `${g.type === 'amph' ? g.name.split(' ')[1] : g.name}${room < 900 ? ': noch ' + Math.ceil(room) : ''}`; else { if (d > (g.type === 'bomb' ? 30 : 17) && !map) continue; t = g.type === 'bomb' ? `Farbbombe: noch ${Math.ceil(room)}` : `${g.name} ${Math.floor(g.amt[h.team])}/${need}`; }
     mark('g' + g.id, g.x, y, g.z, t, '', mine && !G.heat ? COL[h.team] : main ? (g.pair && p.id === 'mix' ? MIXC['' + g.pair[0] + g.pair[1]] : KIND[p.kind][1]) : g.owner >= 0 ? COL[g.owner] : '#9fb0cc', main);

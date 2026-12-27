@@ -35,7 +35,7 @@ class View {
     this.goals = W.goals.map(g => this.makeGoal(s, g)); this.block = this.goals.map(v => [v.o, v.h, v.g.r ? v.g.r + 0.75 : 1.75]); W.bases.forEach(b => { if (!b.start) this.makeBase(s, b); }); this.makeFinds(s, game);
     this.snails = game.snails.map(x => this.makeSnail(s, x));
     this.makeDrops(s); this.makeRain(s); this.makePalms(s, W);
-    this.rainAmt = 0; this.mode = 'orbit'; this.orbit = 0.6; this.over = 0; this.still = false; this.applyQuality();
+    this.rainAmt = this.hot = this.pRain = this.pHeat = 0; this.seaY = game.sea ?? Sim.EBB; this.mode = 'orbit'; this.orbit = 0.6; this.over = 0; this.still = false; this.applyQuality();
   }
   makeSky(s) {
     const m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { d: { value: 0 }, o: { value: 0 } },
@@ -397,7 +397,7 @@ ${HOLE}
     const want = Math.max(Math.min(this.dist, 2.8), Math.min(this.dist, d - 0.3)); this.cd = snap || !this.cd ? want : this.cd + (want - this.cd) * (1 - Math.exp(-(want < this.cd ? 9 : 3) * dt));
     this.cam.position.copy(this.at).addScaledVector(dir, this.cd); this.cam.up.copy(this.up); this.cam.lookAt(this.at.clone().addScaledVector(this.up, 0.35));
   }
-  orbitCam(dt, r, h, sp) { if (this.game.L) { r *= 0.62; h = 6 + (h - 5) * 0.62; } this.orbit += dt * sp; this.cam.up.set(0, 1, 0); const t = V(Sim.MID + Math.cos(this.orbit) * r, h, Sim.MID + Math.sin(this.orbit) * r); this.cam.position.copy(t); this.cam.lookAt(Sim.MID, this.mode === 'end' ? 7 - 15 * this.over : 6, Sim.MID); }
+  orbitCam(dt, r, h, sp) { if (this.game.L) { r *= 0.62; h = 6 + (h - 5) * 0.62; } this.orbit += dt * sp; this.cam.up.set(0, 1, 0); const t = V(Sim.MID + Math.cos(this.orbit) * r, h, Sim.MID + Math.sin(this.orbit) * r); this.cam.position.copy(t); this.cam.lookAt(Sim.MID, this.mode === 'end' ? 7 - 15 * this.over : this.game.L ? 10 : 6, Sim.MID); }
 
   // ---------- Bild ----------
   update(dt) {
