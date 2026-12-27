@@ -12,7 +12,7 @@ public sealed partial class Scene : Node3D
     const float MID = World.MID, K = (float)World.K;
     public Camera3D Cam; public Game Game; public string Mode = "orbit"; public GoalV[] Goals; public float Mix = 1, Orbit = 0.6f, Over, Pitch = 0.5f, Dist = 7, Shake; public bool Snap;
     public Vector3 Up = Vector3.Up, Fwd = Vector3.Right; public Film.Player Film;
-    City city; SnailV[] snails; Node3D root; DirectionalLight3D sun; Godot.Environment env; MeshInstance3D sea, rain; ShaderMaterial seaMat; MultiMesh drops; readonly List<(Node3D o, float h)> block = new();
+    City city; SnailV[] snails; Node3D root; DirectionalLight3D sun; Godot.Environment env; MeshInstance3D sea, rain; ShaderMaterial seaMat; MultiMesh drops; readonly List<(Node3D o, float h, float r)> block = new();
     readonly Random rnd = new(); float time, rainAmt, pRain, pHeat, hot, seaY, camD, lookT; Vector3 at; bool flew;
     struct Drop { public Vector3 P, V; public Color C; public float L, S; }
     readonly Drop[] drop = new Drop[260]; int dropI;
@@ -37,7 +37,7 @@ public sealed partial class Scene : Node3D
     {
         Film = null; Game = g; root?.QueueFree(); root = new Node3D(); AddChild(root); block.Clear(); var W = g.W;
         city = new City(W); root.AddChild(city); for (int f = 0; f < W.NF; f++) city.Put(g.Own, g.Amt, g.Lev, f); g.Dirty.Clear();
-        Goals = W.Goals.Select(x => Figures.Goal(root, x)).ToArray(); foreach (var v in Goals) block.Add((v.O, v.H)); foreach (var b in W.Bases) block.Add((Figures.Base(root, b), 2));
+        Goals = W.Goals.Select(x => Figures.Goal(root, x)).ToArray(); foreach (var v in Goals) block.Add((v.O, v.H, v.G.R + 0.75f)); foreach (var b in W.Bases) block.Add((Figures.Base(root, b), 2, 1.75f));
         snails = g.Snails.Select(s => Figures.Snail(root, s, s == g.Human)).ToArray(); for (int i = 0; i < drop.Length; i++) drop[i].L = 0;
         rainAmt = 0; Mode = "orbit"; Orbit = 0.6f; Over = 0; seaY = (float)g.Sea; hot = pRain = pHeat = 0; Apply();
     }
@@ -126,7 +126,7 @@ public sealed partial class Scene : Node3D
         if (g.Human != null) { var pl = V3(g.Human.P) + Up * 0.5f; G("fs_player", pl); G("fs_up", Up); city.SightLine(hole, Cam.Position, pl); } else city.SightLine(false, default, default);
         foreach (var v in Goals) GoalPose(v, dt, t);
         // Objekte und andere Schnecken ausblenden, die direkt vor der Kamera stehen
-        foreach (var (o, h) in block) o.Visible = !Hides(o.Position, h, 1.75f); foreach (var v in Goals) if (v.Bomb != null && (v.Face < 0 || Film != null)) v.O.Visible = false;
+        foreach (var (o, h, r) in block) o.Visible = !Hides(o.Position, h, r); foreach (var v in Goals) if (v.Bomb != null && (v.Face < 0 || Film != null)) v.O.Visible = false;
         foreach (var v in snails) v.Root.Visible = Mode != "film" && (v.S == g.Human || !Hides(v.Root.Position, 0.7f, 0.7f));
         int alive = 0; for (int i = 0; i < drop.Length; i++) { ref var d = ref drop[i]; if (d.L <= 0) continue; d.L -= dt; d.V.Y -= 9 * dt; d.P += d.V * dt; if (d.L <= 0) continue; drops.SetInstanceColor(alive, d.C); drops.SetInstanceTransform(alive++, new Transform3D(Basis.FromScale(Vector3.One * d.S * Math.Min(1, d.L * 3)), d.P)); }
         drops.VisibleInstanceCount = alive;

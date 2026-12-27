@@ -6,8 +6,8 @@ const keys = new Set();
 
 // ---------- Einstellungen ----------
 const SL = [
-  ['teamSize', 'Schnecken pro Team', 2, 4, 1], ['tank', 'Farbspeicher', 20, 80, 5], ['speed', 'Tempo', 3, 8, 0.5], ['enemySpeed', 'Tempo der Gegner', 0.5, 1.3, 0.05],
-  ['time', 'Dauer der Events', 0.5, 2, 0.1], ['need', 'Farbbedarf der Ziele', 0.5, 2, 0.1], ['o1', 'Dünne Spur übermalen', 1, 10, 1], ['o2', 'Mittlere Spur übermalen', 1, 12, 1], ['o3', 'Dicke Spur übermalen', 1, 25, 1]];
+  ['teamSize', 'Schnecken pro Team', 2, 4, 1], ['tank', 'Farbspeicher', 20, 200, 5], ['speed', 'Tempo', 3, 8, 0.5], ['enemySpeed', 'Tempo der Gegner', 0.5, 1.3, 0.05],
+  ['time', 'Dauer der Events', 0.5, 2, 0.1], ['need', 'Farbbedarf der Ziele', 0.5, 10, 0.25], ['o1', 'Dünne Spur übermalen', 1, 10, 1], ['o2', 'Mittlere Spur übermalen', 1, 12, 1], ['o3', 'Dicke Spur übermalen', 1, 25, 1]];
 const DEF = { name: ['Mira', 'Theo', 'Nikos', 'Lola', 'Pelle', 'Juno'][Math.random() * 6 | 0], team: 3, role: 'all', teamSize: 3, tank: 40, speed: 5, enemySpeed: 0.95, time: 1, need: 1, gfx: 'auto', o1: 3, o2: 6, o3: 9 };
 let set = { ...DEF, map: 'insel' }; try { const old = JSON.parse(localStorage.getItem('farbschlacht2') || '{}'); set = { ...set, ...(old.name ? { name: old.name } : {}), ...JSON.parse(localStorage.getItem('farbschlacht3') || '{}') }; } catch (e) {}
 if (!Karten.own(set.map)) set.map = 'insel';
