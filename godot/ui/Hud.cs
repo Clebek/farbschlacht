@@ -39,7 +39,7 @@ public sealed partial class Hud : Control
         jar = new Jar(); tankName = Kit.Label("", 16); lineT = Kit.Label("", 15); line = Kit.Panel(Kit.Box(W, 0, 9, 10, 2), lineT); var side = Kit.V(4, Kit.Panel(Kit.Box(W, 0, 9, 10, 2), tankName), line); side.SizeFlagsVertical = SizeFlags.ShrinkEnd; foreach (var c in side.GetChildren()) ((Control)c).SizeFlagsHorizontal = SizeFlags.ShrinkBegin; AddChild(Kit.Pin(Kit.H(12, jar, side), 0, 1, 16, -16));
         netT = Kit.Label("", 14); net = Kit.Pin(Kit.Panel(Kit.Box(W, 3, 12, 10, 2), netT), 0, 1, 16, -156); AddChild(net);
         hintT = Kit.Rich("", 18, W, false, true); hintT.AddThemeFontOverride("normal_font", Kit.Bold); hint = Kit.Pin(Kit.Panel(Kit.Box(Kit.Ink, 0, 14, 18, 9), hintT), 0.5f, 1, 0, -74); hint.GrowVertical = GrowDirection.Begin; hint.Visible = false; AddChild(hint);
-        AddChild(Kit.Pin(Kit.Panel(Kit.Box(new Color(1, 1, 1, 0.85f), 0, 12, 12, 6), Kit.Rich("[k]Leertaste[/k] abgeben   [k]Umschalt[/k] dick malen   [k]Q[/k] Hilfe   [k]R[/k] Rückteleport   [k]M[/k] Überblick   [k]Esc[/k] Pause", 14, Kit.Ink, false)), 1, 1, -16, -16));
+        AddChild(Kit.Pin(Kit.Panel(Kit.Box(new Color(1, 1, 1, 0.85f), 0, 12, 12, 6), Kit.Rich("[k]Leertaste[/k] abgeben   [k]Umschalt[/k] dick malen   [k]Q[/k] Hilfe   [k]R[/k] Rückteleport   [k]M[/k] Überblick   [k]J[/k] Musik   [k]Esc[/k] Pause", 14, Kit.Ink, false)), 1, 1, -16, -16));
     }
 
     public void Begin() { Tut = 0; tutT = 0; Map = false; lastTick = -1; foreach (var c in toasts.GetChildren()) c.QueueFree(); Build(); }

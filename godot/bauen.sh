@@ -28,6 +28,7 @@ echo "Baue …"
 cp paket/LIESMICH.txt "$ZIEL/"
 "$GODOT" --headless --script "$PWD/paket/lizenzen.gd" -- "$PWD/$ZIEL/Lizenzen/Godot.txt" >/dev/null
 { echo "Schriften im Spiel"; echo; sed -n '/^=== @fontsource\/titan-one/,$p' ../vendor/LIZENZEN.txt; } > "$ZIEL/Lizenzen/Schriften.txt"
+echo "Die Musikstücke sind eigens für Farbschlacht geschrieben und berechnet (Ordner musik/ im Quelltext). Sie enthalten keine fremden Aufnahmen oder Klänge." > "$ZIEL/Lizenzen/Musik.txt"
 NET=$(ls -d "${NUGET_PACKAGES:-$HOME/.nuget/packages}"/microsoft.netcore.app.runtime.linux-x64/10.* | sort -V | tail -1); cat "$NET/LICENSE.TXT" "$NET/THIRD-PARTY-NOTICES.TXT" > "$ZIEL/Lizenzen/DotNet.txt"
 tar -C export -czf export/Farbschlacht-Ubuntu.tar.gz Farbschlacht
 echo "Fertig: $PWD/export/Farbschlacht-Ubuntu.tar.gz"

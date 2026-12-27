@@ -30,8 +30,8 @@ public sealed partial class Main
     /// <summary>Schritte wie „spiel@60“: Partie starten, wenn nötig, und bis Sekunde 60 vorspulen; die eigene Schnecke läuft von selbst.</summary>
     public void Do(string what)
     {
-        var p = what.Split('@'); double t = p.Length > 1 ? double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture) : 0; if (p[0] == "menu") return; if (state == "menu") Start();
-        if (p[0] == "pause") { Pause(true); return; } if (state == "pause") Pause(false); bool map = p[0] == "karte"; if (hud.Map != map) { hud.Map = map; view.Mode = map ? "map" : "play"; view.Snap = !map; }
+        var p = what.Split('@'); double t = p.Length > 1 ? double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture) : 0; if (p[0] == "menu") return; if (p[0] == "menumusik") { Songs(true); return; } Songs(false); if (state == "menu") Start();
+        if (p[0] == "musik") { Songs(true); return; } if (p[0] == "pause") { Pause(true); return; } if (state == "pause") Pause(false); bool map = p[0] == "karte"; if (hud.Map != map) { hud.Map = map; view.Mode = map ? "map" : "play"; view.Snap = !map; }
         if (p[0].StartsWith("ort:")) // „ort:7:6:3“: eigene Schnecke auf den Boden an dieser Stelle setzen (von der Mitte aus gezählt, Höhe des Bodens), Blick zur Mitte
         {
             var o = p[0].Split(':').Skip(1).Select(int.Parse).ToArray(); var W = game.W; var h = game.Human; int f = W.At(o[0] + World.MID, o[1] - 1, o[2] + World.MID, 2); if (f < 0) { GD.Print("Kein Feld: ", what); return; }
