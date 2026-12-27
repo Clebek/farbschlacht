@@ -9,6 +9,12 @@ Cartoon-Schnecken malen eine griechische Inselstadt an, allein oder gemeinsam im
 
 Wer später kommt, kann einsteigen. Wer geht, wird vom Computer ersetzt.
 
+## Einführungskampagne
+
+Neun kurze Kletterlevel für eine einzelne Schnecke, über den gelben Knopf im Menü. Jedes Level erklärt eine Regel oder eine Schnecke und hat drei Sterne: geschafft, alle Perlen gefunden, sparsam oder schnell genug. Der Fortschritt bleibt auf dem eigenen Rechner gespeichert.
+
+Die Level stehen in `level.js`, Webseite und Programm lesen dieselbe Datei. `node test/kampagnentest.js` spielt alle Level durch und prüft, ob sie zu schaffen und alle Perlen erreichbar sind.
+
 ## Wenn es ruckelt
 Taste **F** zeigt Bilder pro Sekunde, Rechenzeit und die benutzte Grafikkarte. Im Menü und in der Pause lässt sich die Grafik auf Hoch, Mittel, Niedrig oder Sparsam (schlichtere Stadt, für einfache PCs) stellen; Automatisch senkt die Auflösung nur, wenn es nötig ist und hilft. Im Programm misst **F8** alle Stufen und Bildteile nacheinander (gut 20 Sekunden) und zeigt, was die Grafikkarte bremst.
 
@@ -54,6 +60,9 @@ Die Browser-Fassung ist eine reine Webseite ohne Build-Schritt. Lokal starten: `
 | Datei | Inhalt |
 | --- | --- |
 | `sim.js` | Spielregeln und Computerschnecken, ohne Grafik |
+| `karten.js` | Auswählbare Karten. Gegenstück im Programm: `godot/sim/Maps.cs`, immer beide ändern |
+| `level.js` | Level der Einführungskampagne, reine Daten für Webseite und Programm |
+| `kampagne.js` | Regeln der Kampagne. Gegenstück im Programm: `godot/sim/Campaign.cs`, immer beide ändern (Vergleich: `kampagne` in `godot/test`) |
 | `net.js` | Gemeinsamer Spielstand, unabhängig von der Art der Verbindung |
 | `film.js` | Aufzeichnung und Zeitraffer der Partie |
 | `link.js` | Verbindung zwischen den Browsern (eigener Server oder WebRTC über PeerJS), Räume und Codes |
@@ -65,6 +74,8 @@ Die Browser-Fassung ist eine reine Webseite ohne Build-Schritt. Lokal starten: `
 | `vendor/` | Three.js, PeerJS und Schriften mit Lizenzen |
 | `test/netztest.js` | Simuliert mehrere Spieler mit Verzögerung und Paketverlust: `node test/netztest.js` |
 | `test/rollentest.js` | Vergleicht die Rollen in Testpartien: `node test/rollentest.js` |
+
+Beide Tests und der Vergleich in `godot/test/` nehmen die Karte aus der Umgebungsvariable `KARTE`, zum Beispiel `KARTE=atoll node test/rollentest.js`.
 
 ## Eigener Spielserver
 Der Ordner `server/` enthält einen kleinen Server, der die Nachrichten eines Raums weiterreicht. Er läuft im Gratis-Tarif von Cloudflare und kennt weder Spielregeln noch speichert er etwas.

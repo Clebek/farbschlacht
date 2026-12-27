@@ -146,7 +146,7 @@ public sealed partial class Match
     public void Port() { var s = Snail; if (s == null) return; if (Role != "host") act[1]++; else if (!s.Gull) { if (s.Port > 0) s.Port = 0; else Game.StartPort(s); } }
     public void Push(bool force = false)
     {
-        if (Link is Solo) return; var d = new JsonObject { ["n"] = CleanName(Me.Name), ["w"] = new JsonArray(Me.Team, Me.Role), ["v"] = Visible ? 1 : 0, ["j"] = Game != null ? G : 0 };
+        if (Link is Solo) return; var d = new JsonObject { ["n"] = CleanName(Me.Name), ["w"] = new JsonArray(Me.Team, Me.Role), ["k"] = new JsonArray(Me.Map, MapN), ["v"] = Visible ? 1 : 0, ["j"] = Game != null ? G : 0 };
         if (Game != null && Role == "host" && (Visible || force)) d["h"] = Packet(); else if (farewell is { } fw) { if (now() < fw.until) d["h"] = fw.h.DeepClone(); else farewell = null; }
         if (Game != null && Role == "client")
         {

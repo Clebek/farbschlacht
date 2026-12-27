@@ -20,7 +20,7 @@ public sealed partial class City : Node3D
         int n = (w.NF + PER * PER - 1) / (PER * PER); data = new byte[n][]; images = new Image[n]; stale = new bool[n];
         for (int i = 0; i < n; i++) { data[i] = new byte[SIDE * SIDE * 4]; images[i] = Image.CreateFromData(SIDE, SIDE, false, Image.Format.Rgba8, data[i]); }
         paint.CreateFromImages(new Godot.Collections.Array<Image>(images));
-        foreach (var m in new[] { solid, hole }) { m.SetShaderParameter("paint", paint); m.SetShaderParameter("noise", Noise()); m.SetShaderParameter("cells", Cells()); m.SetShaderParameter("team", Mats.Col.Select(c => Mats.V(c.SrgbToLinear())).ToArray()); }
+        foreach (var m in new[] { solid, hole }) { m.SetShaderParameter("paint", paint); m.SetShaderParameter("noise", Noise()); m.SetShaderParameter("cells", Cells()); m.SetShaderParameter("tint", new Vector3(W.Map.Tint[0], W.Map.Tint[1], W.Map.Tint[2])); m.SetShaderParameter("team", Mats.Col.Select(c => Mats.V(c.SrgbToLinear())).ToArray()); }
     }
 
     // ---------- Farbe ----------
@@ -49,10 +49,10 @@ public sealed partial class City : Node3D
     }
 
     // ---------- Netz ----------
-    static List<(Vector3 at, ArrayMesh near, ArrayMesh far, Aabb box)> made; static int madeFor;
+    static List<(Vector3 at, ArrayMesh near, ArrayMesh far, Aabb box)> made; static string madeFor;
     void BuildMeshes()
     {
-        if (made == null || madeFor != W.NF) { made = Make(W); madeFor = W.NF; } // die Insel ist immer dieselbe, also nur einmal bauen
+        if (made == null || madeFor != W.Map.Id) { made = Make(W); madeFor = W.Map.Id; } // dieselbe Karte nur einmal bauen
         foreach (var (at, near, far, box) in made)
         {
             var b = new Block { Box = new Aabb(box.Position + at, box.Size).Grow(1.6f) };

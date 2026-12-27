@@ -25,7 +25,7 @@ public interface ILink
     void Set(JsonObject data); // eigenen Stand an alle schicken; einzelne Sendungen dürfen verloren gehen
 }
 public sealed class Solo : ILink { public string Id => "ich"; public Dictionary<string, Peer> Peers { get; } = new(); public void Set(JsonObject data) { } }
-public sealed class Me { public string Name = "", Role = "all"; public int Team = 3; }
+public sealed class Me { public string Name = "", Role = "all", Map = "insel"; public int Team = 3; }
 public sealed record Player(string Id, bool Me, string Name, int Team, int Role, bool Away, bool Playing);
 
 /// <summary>Nachsichtiges Lesen: Was andere schicken, kann fehlen oder Unsinn sein.</summary>
@@ -59,9 +59,9 @@ public sealed partial class Match
     static Rules CleanRules(JsonNode r) => new()
     {
         TeamSize = (int)M.Round(J.Num(r?["teamSize"], 2, 4, 3)), Tank = J.Num(r?["tank"], 20, 200, 40), Speed = J.Num(r?["speed"], 3, 8, 5), EnemySpeed = J.Num(r?["enemySpeed"], 0.5, 1.3, 0.95), Time = J.Num(r?["time"], 0.1, 2, 1), Need = J.Num(r?["need"], 0.5, 10, 1),
-        Over = Enumerable.Range(0, 4).Select(i => i > 0 ? J.Num(J.At(J.A(r?["over"]), i), 1, 25, i * 3) : 0).ToArray(),
+        Map = MapInfo.Get(J.S(r?["map"])).Id, Over = Enumerable.Range(0, 4).Select(i => i > 0 ? J.Num(J.At(J.A(r?["over"]), i), 1, 25, i * 3) : 0).ToArray(),
     };
-    static JsonObject RulesJson(Rules r) => new() { ["teamSize"] = r.TeamSize, ["tank"] = r.Tank, ["speed"] = r.Speed, ["enemySpeed"] = r.EnemySpeed, ["time"] = r.Time, ["need"] = r.Need, ["over"] = Arr(r.Over) };
+    static JsonObject RulesJson(Rules r) => new() { ["teamSize"] = r.TeamSize, ["tank"] = r.Tank, ["speed"] = r.Speed, ["enemySpeed"] = r.EnemySpeed, ["time"] = r.Time, ["need"] = r.Need, ["map"] = r.Map, ["over"] = Arr(r.Over) };
     static JsonArray Arr(IEnumerable<double> v) { var a = new JsonArray(); foreach (double x in v) a.Add(x); return a; }
 
     // ---------- Lobby ----------
@@ -71,6 +71,14 @@ public sealed partial class Match
         string mine = CleanName(Me.Name); var o = new List<Player> { new(Id, true, mine != "" ? mine : "Du", Me.Team, Data.RoleIndex(Me.Role), !Visible, Game != null) };
         foreach (var (id, p) in Link.Peers) { var d = p.Data; if (d == null) continue; var (t, r) = Wants(d); string n = CleanName(J.S(d["n"])); o.Add(new(id, false, n != "" ? n : "Gast", t, r, !J.B(d["v"]) || now() - p.At > 3000, J.B(d["j"]))); }
         return o;
+    }
+    // Im Raum gilt für alle dieselbe Karte: die zuletzt gewählte (MapN zählt die Wahlen)
+    public int MapN; public void PickMap(string id) { Me.Map = id; MapN++; }
+    public bool AgreeMap() // übernimmt, was andere später gewählt haben; true, wenn sich etwas geändert hat
+    {
+        string old = Me.Map;
+        foreach (var p in Link.Peers.Values) { var k = J.A(p.Data?["k"]); int i = MapInfo.Index(J.S(J.At(k, 0))); double n = J.D(J.At(k, 1), -1); if (i < 0 || n < 0 || n > 1e9 || n != Math.Floor(n)) continue; if (n > MapN || (n == MapN && i > MapInfo.Index(Me.Map))) { Me.Map = MapInfo.All[i].Id; MapN = (int)n; } }
+        return Me.Map != old;
     }
     public (string id, JsonObject h)? Running() // laufende Partie im Raum, in die man einsteigen kann
     {

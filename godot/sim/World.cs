@@ -41,20 +41,21 @@ public sealed class Rng
     public int Below(int n) => (int)(Next() * n);
 }
 
-public sealed class Base { public int Team, X, Y, Z; public List<int> Faces = new(); public int[] Spawn; }
+public sealed class Base { public int Team, X, Y, Z; public List<int> Faces = new(); public int[] Spawn, Start; } // Start: in der Kampagne nur ein Startfeld (x, y, z, Richtung), keine Basis zum Auftanken
 
 public sealed class Goal
 {
     public int Id; public string Type, Name = ""; public double X, Y, Z;
     public double[] Amt = new double[World.NT];
     public int Owner = -1, Stage, Team = -1, Face = -1; public bool Done, Perm, Far; public int[] Pair; public double Ang; public int R = 1; // R: so weit reicht der Sockel, darum herum wird gefüllt
+    public double Fix, Reach; public int[] Spot; public int Dir = -1; // Kampagne: fester Bedarf, Umkreis, Platz und Richtung einer Bombe
     public List<int> Pad = new();
     public void Empty() => Array.Clear(Amt);
     public double Sum() { double s = 0; foreach (var a in Amt) s += a; return s; }
     public Goal At(double x, double y, double z) { var g = (Goal)MemberwiseClone(); g.X = x; g.Y = y; g.Z = z; return g; }
 }
 
-public sealed class World
+public sealed partial class World
 {
     // Farbe liegt in einem feinen Raster: je Würfelseite SxS Messpunkte, Randpunkte teilen sich Nachbarn
     public const int S = 9, SS = S * S, NT = 4;
@@ -101,19 +102,20 @@ public sealed class World
     record Box(int X0, int Z0, int X1, int Z1, int Top);
 
     // Die Insel sieht aus Sicht jedes Teams gleich aus: ein Viertel wird gebaut und dreimal um die Mitte gedreht
-    static readonly Dictionary<int, World> made = new();
-    /// <summary>Unbenutzte Insel. Die teuren Teile entstehen nur einmal und werden von allen Partien geteilt.</summary>
-    public static World For(int seed)
+    static readonly Dictionary<(int, string), World> made = new();
+    /// <summary>Unbenutzte Karte. Die teuren Teile entstehen nur einmal und werden von allen Partien geteilt.</summary>
+    public readonly MapInfo Map;
+    public static World For(int seed, string map = "insel")
     {
-        if (!made.TryGetValue(seed, out var a)) made[seed] = a = new World(seed);
+        if (!made.TryGetValue((seed, map), out var a)) made[(seed, map)] = a = new World(seed, map);
         var W = (World)a.MemberwiseClone(); W.Walk = (bool[])a.Walk.Clone(); W.PadOf = (sbyte[])a.PadOf.Clone(); // ändern sich durch Farbbomben
         W.Goals = a.Goals.Select(g => { var c = g.At(g.X, g.Y, g.Z); c.Amt = new double[NT]; return c; }).ToList(); return W;
     }
-    World(int seed)
+    World(int seed, string map)
     {
-        var rand = new Rng(seed);
+        Map = MapInfo.Get(map); var rand = new Rng(seed);
         Vox = new byte[N * N * H]; Rel = new sbyte[N * N * H]; Array.Fill(Rel, (sbyte)-1);
-        BuildBlocks(rand); BuildFaces(rand); BuildPads(); BuildWays(); BuildRounding(); BuildWash();
+        if (Map.Id == "insel") BuildBlocks(rand); else BuildMap(Map.Id); BuildFaces(rand); BuildPads(); BuildWays(); BuildRounding(); BuildWash();
     }
 
     void BuildBlocks(Rng rand)
@@ -280,6 +282,7 @@ public sealed class World
     {
         foreach (var b in Bases)
         {
+            if (b.Start is { } a) { b.Spawn = new[] { At(a[0], a[1], a[2], a[3]) }; continue; }
             for (int z = b.Z - 2; z <= b.Z + 2; z++) for (int x = b.X - 2; x <= b.X + 2; x++) { int f = At(x, b.Y - 1, z, 2); BaseOf[f] = (sbyte)b.Team; b.Faces.Add(f); if (x == b.X && z == b.Z) Walk[f] = false; }
             b.Spawn = b.Faces.Where(f => Walk[f]).ToArray();
         }

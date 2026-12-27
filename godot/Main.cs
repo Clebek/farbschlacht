@@ -21,9 +21,13 @@ public sealed partial class Main : Node
 
     public override void _Ready()
     {
-        var args = OS.GetCmdlineUserArgs().Select(a => a.TrimStart('-').Split('=', 2)).ToDictionary(a => a[0], a => a.Length > 1 ? a[1] : ""); server = args.GetValueOrDefault("server"); set.Load(); GetTree().AutoAcceptQuit = false;
+        var args = OS.GetCmdlineUserArgs().Select(a => a.TrimStart('-').Split('=', 2)).ToDictionary(a => a[0], a => a.Length > 1 ? a[1] : ""); server = args.GetValueOrDefault("server"); set.Load();
+#if DEBUG
+        if (args.TryGetValue("karte", out var mk)) set.Map = MapInfo.Get(mk).Id;
+#endif
+        GetTree().AutoAcceptQuit = false;
         AddChild(view = new Scene()); AddChild(snd = new Sound()); AddChild(music = new Music(set.Song, set.Volume) { OnChange = MusicText }); var ui = new CanvasLayer(); AddChild(ui); var root = Kit.Full(new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Kit.Theme() }); ui.AddChild(root);
-        root.AddChild(hud = new Hud(view, snd)); root.AddChild(menu = new Menu(set) { OnStart = Start, OnOpen = () => Room(SocketLink.NewCode(), true), OnJoin = JoinCode, OnLeave = LeaveRoom, OnCopy = () => { DisplayServer.ClipboardSet(SocketLink.PAGE + "#" + link.Code); menu.Say("Link kopiert. Schick ihn an deine Mitspieler. Mit dem Link spielen sie im Browser, mit dem Code auch in diesem Programm."); }, OnQuit = Bye, OnGfx = Gfx, OnMusic = () => Songs(true) }); Sheets(root); MusicText();
+        root.AddChild(hud = new Hud(view, snd)); root.AddChild(menu = new Menu(set) { OnStart = Start, OnOpen = () => Room(SocketLink.NewCode(), true), OnJoin = JoinCode, OnLeave = LeaveRoom, OnCopy = () => { DisplayServer.ClipboardSet(SocketLink.PAGE + "#" + link.Code); menu.Say("Link kopiert. Schick ihn an deine Mitspieler. Mit dem Link spielen sie im Browser, mit dem Code auch in diesem Programm."); }, OnQuit = Bye, OnGfx = Gfx, OnMap = k => { if (link != null && match != null) match.PickMap(k); set.Map = me.Map = k; ShowMap(); }, OnMusic = () => Songs(true), OnCamp = () => Levels(progress.Next) }); Sheets(root); MusicText();
         meter = Kit.Label("", 13, Colors.White, Kit.Text); meterBox = Kit.Pin(Kit.Panel(Kit.Box(Kit.Ink, 0, 10, 12, 8), meter), 1, 0, -16, 200); meterBox.Visible = false; root.AddChild(meterBox);
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true); if (set.Full) GetWindow().Mode = Window.ModeEnum.Fullscreen; view.SetQuality(set.Gfx); GetWindow().SizeChanged += view.Apply; ToMenu();
         if (args.TryGetValue("raum", out var c)) Room(SocketLink.CleanCode(c), true);
@@ -42,19 +46,20 @@ public sealed partial class Main : Node
         Control Sheet(Control c) { var bg = Kit.Full(new ColorRect { Color = new(0.04f, 0.47f, 0.72f, 0.69f), Visible = false }); var m = Kit.Full(new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore }); bg.AddChild(m); m.AddChild(Kit.Panel(Kit.Box(Colors.White, 4, 24, 36, 28), c)); root.AddChild(bg); return bg; }
         Label Mid(string t, int s, Font f = null) { var l = Kit.Label(t, s, null, f); l.HorizontalAlignment = HorizontalAlignment.Center; return l; }
         load = Sheet(Kit.V(14, Mid("Du steigst ein …", 34, Kit.Big), loadTxt = Mid("Die bemalte Stadt wird übertragen.", 16, Kit.Text), Kit.Button("Abbrechen", ToMenu)));
-        gfx = new GfxRow(set, Gfx); pause = Sheet(Kit.V(14, pauseH = Mid("Pause", 34, Kit.Big), pauseTxt = Mid("Die Partie läuft für die anderen weiter.", 16, Kit.Text), Mid("Grafik", 16), gfx, songBtn = Kit.Button("", () => Songs(true)), Kit.Button("Weiter", () => Pause(false), 22, true), quit = Kit.Button("Partie beenden", ToMenu)));
+        gfx = new GfxRow(set, Gfx); pause = Sheet(Kit.V(14, pauseH = Mid("Pause", 34, Kit.Big), pauseTxt = Mid("Die Partie läuft für die anderen weiter.", 16, Kit.Text), Mid("Grafik", 16), gfx, songBtn = Kit.Button("", () => Songs(true)), Kit.Button("Weiter", () => Pause(false), 22, true), redo = Kit.Button("Level neu starten", Again), quit = Kit.Button("Partie beenden", () => { if (camp != null) Levels(campAt); else ToMenu(); })));
         endTitle = Mid("", 34, Kit.Big); endRows = Kit.V(6); endNote = Mid("", 16, Kit.Text); var eb = Kit.H(12, Kit.Button("Weiter", ToMenu, 22, true), Kit.Button("Zeitraffer noch einmal", Roll)); eb.Alignment = BoxContainer.AlignmentMode.Center;
         end = Kit.Pin(Kit.Panel(Kit.Box(Colors.White, 4, 24, 26, 18), Kit.V(12, endTitle, endRows, endNote, eb)), 0.5f, 1, 0, -28); end.CustomMinimumSize = new(720, 0); end.Visible = false; root.AddChild(end);
         winnerT = Mid("", 54, Kit.Big); winner = Kit.Pin(Kit.Panel(Kit.Box(Colors.White, 4, 22, 34, 12), winnerT), 0.5f, 0, 0, 100); winner.GrowVertical = Control.GrowDirection.End; winner.Visible = false; root.AddChild(winner);
         reelTxt = Kit.Label("", 16); reelTxt.HorizontalAlignment = HorizontalAlignment.Right; reelBar = new Bar(18, 2, 8); reelBar.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; reelBox = Kit.Pin(Kit.Panel(Kit.Box(Colors.White, 3, 18, 18, 12), Kit.V(8, Kit.H(16, Kit.Wide(Kit.Label("So wurde die Insel bunt", 22, null, Kit.Big)), reelTxt), Kit.H(16, reelBar, Kit.Button("Überspringen", Results)))), 0.5f, 1, 0, -22); reelBox.CustomMinimumSize = new(640, 0); reelBox.Visible = false; root.AddChild(reelBox);
-        songBox = Sheet(songs = new MusicSheet(set, music, () => Songs(false)));
+        CampSheets(Sheet); songBox = Sheet(songs = new MusicSheet(set, music, () => Songs(false)));
     }
-    void Show(string s) { state = s; if (s == "play") { resumeAfter = false; songBox.Visible = false; } menu.Visible = s == "menu"; hud.Visible = s is "play" or "pause"; pause.Visible = s == "pause"; load.Visible = s == "load"; if (s != "end") { end.Visible = winner.Visible = reelBox.Visible = false; reelP = null; reelWait = 0; } Input.MouseMode = s == "play" ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible; if (s != "play") { keys.Clear(); mouse = false; } GetViewport().GuiReleaseFocus(); }
+    void Show(string s) { state = s; if (s == "play") { resumeAfter = false; songBox.Visible = false; } menu.Visible = s == "menu"; hud.Visible = s is "play" or "pause"; pause.Visible = s == "pause"; load.Visible = s == "load"; if (s != "end") { end.Visible = winner.Visible = reelBox.Visible = false; campEndBox.Visible = false; reelP = null; reelWait = 0; } if (s != "menu") campBox.Visible = false; if (s == "menu") menu.CampText(link == null ? progress.Note : "Allein spielbar, sobald du den Raum verlässt.", link == null); Input.MouseMode = s == "play" ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible; if (s != "play") { keys.Clear(); mouse = false; } GetViewport().GuiReleaseFocus(); }
 
     // ---------- Start, Pause, Ende ----------
     bool Shared => link != null && link.Peers.Count > 0;
-    void Use(Game g) { game = g; hud.Game = g; hud.Match = match; hud.Link = link; view.Load(g); }
-    readonly Me me = new(); void Mine() { me.Name = set.Name; me.Team = set.Team; me.Role = set.Role; }
+    void Use(Game g) { camp = null; game = g; hud.Game = g; hud.Match = match; hud.Link = link; view.Load(g); }
+    readonly Me me = new(); void Mine() { me.Name = set.Name; me.Team = set.Team; me.Role = set.Role; me.Map = set.Map; }
+    void ShowMap() { set.Save(); menu.Refresh(); if (state == "menu" && game.W.Map.Id != set.Map) Demo(); } // die gewählte Karte dreht sich hinter dem Menü
     void NewMatch()
     {
         Mine(); var m = match = new Match((ILink)link ?? new Solo(), me, () => Now); m.OnSeat = (s, nameOnly) => { if (m != match || view.Game != m.Game || m.Game == null) return; if (!nameOnly) view.Redo(s); if (s == m.Game.Human) view.Snap = true; if (state != "menu") hud.Build(); };
@@ -65,8 +70,8 @@ public sealed partial class Main : Node
         Mine(); if (link != null && match.Running() is { } r) { Enter(r); return; } if (match == null) NewMatch(); var g = match.Start(set.Rules()); Use(g); Record(false); Begin();
     }
     void Enter((string, JsonObject h) r) { Mine(); Use(match.Join(r)); Record(true); skip.Add(match.G); view.Mode = "orbit"; loadT = 0; Show("load"); }
-    void Begin() { boom = -99; blop = 0; skip.Add(match.G); view.Mode = "play"; view.Snap = true; view.Up = Vector3.Up; var h = game.Human.H; view.Fwd = Math.Abs(h[1]) > 0.9 ? Vector3.Right : new((float)h[0], (float)h[1], (float)h[2]); view.Pitch = 0.5f; Show("play"); hud.Begin(); }
-    void Pause(bool on) { if (on && state == "play") { bool s = Shared; pauseH.Text = s ? "Menü" : "Pause"; pauseTxt.Visible = s; quit.Text = s ? "Partie verlassen" : "Partie beenden"; Show("pause"); } else if (!on && state == "pause") Show("play"); }
+    void Begin() { boom = -99; blop = 0; if (match != null) skip.Add(match.G); view.Mode = "play"; view.Snap = true; view.Up = Vector3.Up; var h = game.Human.H; view.Fwd = Math.Abs(h[1]) > 0.9 ? Vector3.Right : new((float)h[0], (float)h[1], (float)h[2]); view.Pitch = 0.5f; Show("play"); hud.Begin(); }
+    void Pause(bool on) { if (on && state == "play") { bool s = Shared; pauseH.Text = s ? "Menü" : "Pause"; pauseTxt.Visible = s; redo.Visible = camp != null; quit.Text = camp != null ? "Zur Levelauswahl" : s ? "Partie verlassen" : "Partie beenden"; Show("pause"); } else if (!on && state == "pause") Show("play"); }
     void ToMenu() { if (match?.Game != null) match.Leave(); if (link == null) match = null; film = null; Show("menu"); Demo(); lobbyT = 0; }
     void Demo() { acc = 0; Use(new Game(7, (int)(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 1000000), -1, "all", set.Rules())); }
     void Bye() { if (link != null) { if (match?.Game != null) match.Leave(); for (int i = 0; i < 10; i++) { link.Poll(); OS.DelayMsec(10); } link.Close(); } GetTree().Quit(); }
@@ -74,13 +79,13 @@ public sealed partial class Main : Node
     // ---------- Raum ----------
     static string Why(string e) => e switch { "nobody" => "Diesen Raum gibt es nicht. Stimmt der Code?", "full" => "Der Raum ist voll.", _ => "Der Spielserver ist gerade nicht erreichbar. Versuch es gleich noch einmal." };
     void JoinCode(string t) { string c = SocketLink.CleanCode(t); if (c.Length < 5) menu.Say("Der Code hat fünf Zeichen."); else Room(c, false); }
-    void Room(string code, bool make) { if (link != null) LeaveRoom(); link = new SocketLink(server, code, make); match = null; skip = new(); roomT = 0; lobbyT = 0; menu.Say("Verbinde …"); menu.Room(null, true); }
-    void LeaveRoom() { if (match?.Game != null) match.Leave(); if (link != null) closing.Add((link, Now + 300)); link = null; match = null; menu.Room(null, false); menu.Say(""); menu.StartText("Allein spielen"); }
+    void Room(string code, bool make) { campBox.Visible = false; if (link != null) LeaveRoom(); link = new SocketLink(server, code, make); create = make; match = null; skip = new(); roomT = 0; lobbyT = 0; menu.Say("Verbinde …"); menu.Room(null, true); menu.CampText("Allein spielbar, sobald du den Raum verlässt.", false); }
+    void LeaveRoom() { if (match?.Game != null) match.Leave(); if (link != null) closing.Add((link, Now + 300)); link = null; match = null; menu.Room(null, false); menu.Say(""); menu.StartText("Allein spielen"); menu.CampText(progress.Note, true); }
     void Lobby(double dt) // Liste der Anwesenden; beginnt jemand eine Partie, geht es für alle los
     {
         if (link == null) return; if (link.Error != null) { string e = link.Error; LeaveRoom(); menu.Say(Why(e)); return; }
-        if (match == null) { if (!link.Entered) return; NewMatch(); match.Push(); menu.Say(""); menu.Room(link.Code, false); }
-        Mine(); roomT += dt; if ((lobbyT -= dt) > 0) return; lobbyT = 0.2; var r = match.Running(); menu.StartText(r == null ? "Partie starten" : "Einsteigen"); if (r is { } q) { int g = J.I(q.h["g"]); if (roomT < 2) skip.Add(g); else if (!skip.Contains(g)) { Enter(q); return; } } menu.Who(match.Players());
+        if (match == null) { if (!link.Entered) return; NewMatch(); match.MapN = create ? 1 : 0; match.Push(); menu.Say(""); menu.Room(link.Code, false); }
+        Mine(); roomT += dt; if ((lobbyT -= dt) > 0) return; lobbyT = 0.2; if (match.AgreeMap()) { set.Map = me.Map; ShowMap(); } var r = match.Running(); menu.StartText(r == null ? "Partie starten" : "Einsteigen"); if (r is { } q) { int g = J.I(q.h["g"]); if (roomT < 2) skip.Add(g); else if (!skip.Contains(g)) { Enter(q); return; } } menu.Who(match.Players());
     }
 
     // ---------- Sieg, Zeitraffer, Endstand ----------
@@ -113,9 +118,9 @@ public sealed partial class Main : Node
             if (c == Key.F8 && (link == null || benchAt >= 0)) { ToggleBench(); return; } if (benchAt >= 0) return;
             if (c == Key.J && !k.CtrlPressed && !k.AltPressed && !k.MetaPressed) { Songs(!songBox.Visible); GetViewport().SetInputAsHandled(); return; } if (songBox.Visible && c == Key.Escape) { Songs(false); GetViewport().SetInputAsHandled(); return; }
             if (c == Key.N) { snd.Mute = songs.Mute = !snd.Mute; music.SetMute(snd.Mute); MusicText(); if (state != "menu") hud.Toast(snd.Mute ? "Ton aus" : "Ton an", DARK); } if (c == Key.F) { meterBox.Visible = !meterBox.Visible; ms.Clear(); js.Clear(); meterAt = 300; meter.Text = "Misst …"; }
-            if (c is Key.Escape or Key.P) { if (state == "play") Pause(true); else if (state == "pause") Pause(false); return; } if (state != "play" || k.CtrlPressed || k.AltPressed || k.MetaPressed) return; GetViewport().SetInputAsHandled(); keys.Add(c); var h = game.Human; if (h == null) return;
-            if (c == Key.Q) { if (game.W.BaseOf[h.Face] == h.Team) hud.Toast("An der Basis brauchst du keine Hilfe.", DARK); else if (h.Tank >= 6 && h.Lk) hud.Toast("Du kommst noch allein zurück.", DARK); else match.Help(); }
-            if (c == Key.R && (h.Port > 0 || game.W.BaseOf[h.Face] != h.Team)) match.Port();
+            if (c == Key.Escape && campBox.Visible) { campBox.Visible = false; return; } if (c is Key.Escape or Key.P) { if (state == "play") Pause(true); else if (state == "pause") Pause(false); return; } if (state != "play" || k.CtrlPressed || k.AltPressed || k.MetaPressed) return; GetViewport().SetInputAsHandled(); keys.Add(c); var h = game.Human; if (h == null) return;
+            if (c == Key.Q && camp == null) { if (game.W.BaseOf[h.Face] == h.Team) hud.Toast("An der Basis brauchst du keine Hilfe.", DARK); else if (h.Tank >= 6 && h.Lk) hud.Toast("Du kommst noch allein zurück.", DARK); else match.Help(); }
+            if (c == Key.R && (h.Port > 0 || game.W.BaseOf[h.Face] != h.Team)) { if (camp != null) CampPort(); else match.Port(); }
             if (c is Key.M or Key.Tab) { hud.Map = !hud.Map; view.Mode = hud.Map ? "map" : "play"; view.Snap = !hud.Map; if (hud.Map) view.Orbit = (float)Math.Atan2(h.P[2] - World.MID, h.P[0] - World.MID); }
         }
         else if (state != "play") return;
@@ -139,7 +144,7 @@ public sealed partial class Main : Node
         var G = game; var h = G.Human;
         foreach (var e in G.Events)
         {
-            var S = e.S; var g = e.G;
+            var S = e.S; var g = e.G; if (camp != null && CampEvent(e)) continue;
             switch (e.Type)
             {
                 case "paint":
@@ -178,11 +183,11 @@ public sealed partial class Main : Node
         if (state == "menu") { if (!game.Over) { acc = Math.Min(acc + dt, 0.1); while (acc >= 1 / 60.0 && !game.Over) { acc -= 1 / 60.0; game.Mark(); game.Step(1 / 60.0); } } match?.Step(raw); Lobby(dt); if (state != "menu") return; }
         else
         {
-            if (game.Human != null && state != "load" && !game.Over) Steer(); match.Step(raw); if (match.Moved is { } mv) { Enter(mv); return; }
+            if (game.Human != null && state != "load" && !game.Over) Steer(); if (camp != null) CampStep(raw); else match.Step(raw); if (match?.Moved is { } mv) { Enter(mv); return; }
             if (state == "load") { loadT += dt; if (match.Synced) Begin(); else if (loadT > 15 || game.Over) { ToMenu(); menu.Say("Einsteigen hat nicht geklappt. Vielleicht ist kein Platz mehr frei."); return; } } else if (game.Human == null) { ToMenu(); menu.Say("Dein Platz ist nicht mehr frei."); return; }
         }
-        if (state == "load") game.Events.Clear(); else Events(); if (game.Over) { if (state is "play" or "pause") Finish(); else if (state == "menu") Demo(); }
-        if (film != null && reelP == null) film.Tick(); if (state == "end") Reel(dt); view.Mix = game.Over || state == "load" ? 1 : state == "menu" ? (float)(acc * 60) : match.Role == "host" ? (float)(match.Acc * 60) : 1; view.Update((float)dt); if (state is "play" or "pause") hud.Update(dt);
+        if (state == "load") game.Events.Clear(); else Events(); if (game.Over) { if (state is "play" or "pause") { if (camp != null) CampDone(); else Finish(); } else if (state == "menu") Demo(); }
+        if (film != null && reelP == null) film.Tick(); if (state == "end") Reel(dt); view.Mix = game.Over || state == "load" ? 1 : state == "menu" || camp != null ? (float)(acc * 60) : match.Role == "host" ? (float)(match.Acc * 60) : 1; view.Update((float)dt); if (state is "play" or "pause") hud.Update(dt);
     }
 
     // ---------- Messanzeige (Taste F) ----------

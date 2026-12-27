@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Farbschlacht.Sim;
 
-public sealed partial class Game
+public partial class Game
 {
     float[] pG; int[] prev, seen; int stamp; int[] hf = new int[4096]; double[] hc = new double[4096];
 

@@ -16,6 +16,7 @@ public sealed class Rules
     public double EnemySpeed = 1;                // Tempo der gegnerischen Teams
     public double Time = 1;                      // Faktor für die Dauer der Events
     public double Need = 1;                      // Faktor für die Farbmenge der Ziele
+    public string Map = "insel";                 // Karte, siehe Maps.cs
 }
 
 /// <summary>Wid: Breite der Spur, Lev: Stärke der Spur ohne Umschalttaste.</summary>
@@ -92,13 +93,14 @@ public sealed class Ev
     public string Type; public Snail S, M; public Goal G; public int Team, L; public double V, R; public string Why, Text; public double[] At; public Phase Phase; public bool Ok, Over, Thick, Mine, Sent;
 }
 
-public sealed partial class Game
+public partial class Game
 {
     const int S = World.S, SS = World.SS, NT = World.NT; const double BR = 0.42, INKCOST = 1.19;
     static readonly int[][] DIRS = World.DIRS, TANG = World.TANG; static readonly int[] ALL = Data.All;
     static readonly double[] WGT = Enumerable.Range(0, SS).Select(i => { int a = i % S, b = i / S; return (double)(float)((a % (S - 1) != 0 ? 1 : 0.5) * (b % (S - 1) != 0 ? 1 : 0.5) / ((S - 1) * (S - 1))); }).ToArray();
     static readonly int[][] EDGE = Enumerable.Range(0, 4).Select(k => Enumerable.Range(0, S).Select(i => k == 0 ? i * S + S - 1 : k == 1 ? i * S : k == 2 ? (S - 1) * S + i : i).ToArray()).ToArray();
 
+    protected readonly Level Lv; // nur in der Kampagne (Campaign.cs), die Teile hiervon durch eigene Regeln ersetzt
     public Rules R; public World W; public Rng Rand;
     // Farbe je Messpunkt: Team, Deckung (ab 128 gilt der Punkt als bemalt), Stärke, letzte Verstärkung
     public sbyte[] Own; public byte[] Amt, Lev; ushort[] tch;
@@ -113,9 +115,9 @@ public sealed partial class Game
     readonly List<Burst> bursts = new();
     readonly Snail ghost = new() { Track = false };
 
-    public Game(int seed = 7, int run = 0, int team = -1, string role = "all", Rules rules = null, string[][] comp = null)
+    public Game(int seed = 7, int run = 0, int team = -1, string role = "all", Rules rules = null, string[][] comp = null, World world = null, Level level = null)
     {
-        R = rules ?? new Rules(); W = World.For(seed); Rand = new Rng((double)seed * 31 + run); int n = W.NF;
+        Lv = level; R = rules ?? new Rules(); W = world ?? World.For(seed, R.Map); Rand = new Rng((double)seed * 31 + run); int n = W.NF;
         Own = new sbyte[n * SS]; Array.Fill(Own, (sbyte)-1); Amt = new byte[n * SS]; Lev = new byte[n * SS]; tch = new ushort[n * SS];
         Area = new float[n * NT]; Tot = new float[n]; Lvl = new float[n]; Link = new byte[n * 4]; Thru = new ushort[n * NT];
         Dirty = new FaceSet(n); Fresh = new FaceSet(n); Chg = new double[(n >> 5) + 1]; Array.Fill(Chg, -9);
@@ -148,8 +150,9 @@ public sealed partial class Game
     public void ToAI(Snail s) { s.Human = false; s.Wish = null; s.Act = s.Thick = false; s.Mode = s.Port > 0 ? "port" : "idle"; s.Path = null; s.Pi = 0; s.Goal = null; s.Mate = null; s.Think = Rand.Next() * 0.6; s.Wait = s.StuckT = 0; s.HomeFail = 0; }
     public void Emit(Ev e) => Events.Add(e);
     static readonly Phase[] PH = Data.Phases;
-    public Phase Phase => Pi >= 0 && Pi < PH.Length ? PH[Pi] : null;
-    public Phase Alarm // was als Nächstes Wege oder Schnecken bedroht
+    public virtual Phase Phase => Pi >= 0 && Pi < PH.Length ? PH[Pi] : null;
+    public virtual double WarnTime => Data.Warn;
+    public virtual Phase Alarm // was als Nächstes Wege oder Schnecken bedroht
     {
         get
         {
@@ -157,7 +160,7 @@ public sealed partial class Game
             if (n.Tide && !p.Tide) return Data.Tide; return (n.Kind == "heat" || n.Kind == "rain") && p.Kind != "rain" ? n : null;
         }
     }
-    public double Sea // Wasserstand, auf allen Rechnern aus Phase und Restzeit berechnet
+    public virtual double Sea // Wasserstand, auf allen Rechnern aus Phase und Restzeit berechnet
     {
         get
         {
@@ -165,7 +168,7 @@ public sealed partial class Game
             double up = p.Tide ? was ? 1 : Math.Min(1, k / 10) : was ? Math.Max(0, 1 - k / 8) : 0; return World.EBB + (World.FLOOD - World.EBB) * up;
         }
     }
-    public double TideIn { get { double t = Left; if (Phase == null || Phase.Tide) return 0; for (int i = Pi + 1; i < PH.Length; i++) { if (PH[i].Tide) return t; t += PH[i].Dur * R.Time; } return 999; } }
+    public virtual double TideIn { get { double t = Left; if (Phase == null || Phase.Tide) return 0; for (int i = Pi + 1; i < PH.Length; i++) { if (PH[i].Tide) return t; t += PH[i].Dur * R.Time; } return 999; } }
     public bool Wet(int f) => W.Low[f] != 0 && W.C[f * 3 + 1] < Level;
     public bool Coop => Phase?.Kind == "coop";
     public bool Heat => Phase?.Kind == "heat";
@@ -177,13 +180,13 @@ public sealed partial class Game
     static double[] Pos(Goal g) => new[] { g.X, g.Y, g.Z };
 
     // ---------- Phasen ----------
-    public double Need(Goal g)
+    public virtual double Need(Goal g)
     {
         double k = R.Need * R.TeamSize / 3;
         return M.Round(k * (g.Type == "bomb" ? Data.BombNeed : g.Team >= 0 ? 40 + 20 * g.Stage : g.Type == "shell" ? g.Owner < 0 ? 34 : 46 : g.Type == "spring" ? g.Owner < 0 ? 60 : 80 : g.Perm ? g.Owner < 0 ? 28 : 42 : g.Type == "amph" ? 52
             : g.Type == "light" ? Over || Phase?.Id == "final" ? Data.Head(Score.Max()) + Data.Rest : 120 : 55));
     }
-    public double Accepts(Goal g, int t)
+    public virtual double Accepts(Goal g, int t)
     {
         var p = Phase; if (p == null || Over || (g.Type == "shell" && Level > 1)) return 0;
         if (g.Type == "bomb") return g.Face < 0 || Heat ? 0 : Math.Max(0, Need(g) - g.Sum());
@@ -195,7 +198,7 @@ public sealed partial class Game
         if (g.Type == "light") return p.Id == "light" ? Math.Max(0, Need(g) - g.Amt[t]) : 0;
         return p.Id == "boats" && g.Owner < 0 ? Need(g) - g.Amt[t] : 0;
     }
-    void NextPhase()
+    protected virtual void NextPhase()
     {
         if (Pi >= 0) EndPhase(Phase);
         Pi++;
@@ -216,12 +219,12 @@ public sealed partial class Game
         Quiet = false;
         if (sea > 1 && !Drowned) { Drowned = true; foreach (var g in W.Goals) if (g.Type == "shell") { g.Owner = -1; g.Empty(); g.Stage = 0; } } else if (sea <= 1) Drowned = false;
     }
-    void Sweep(Snail s) // ins Meer gespült: Die Möwe trägt die Schnecke zur Basis, langsamer als der Fußweg
+    protected virtual void Sweep(Snail s) // ins Meer gespült: Die Möwe trägt die Schnecke zur Basis, langsamer als der Fußweg
     {
         s.Port = s.PortDur = PortTime(s) + 3; s.Gull = true; s.Tank = 0; s.Wish = null; s.Act = false; s.Path = null; s.Goal = null; s.Mate = null; s.Distress = false; s.Mode = "port"; StSwept++; Emit(new Ev { Type = "swept", S = s });
     }
     // Farbbomben: Alle Teams füllen dieselbe Bombe, der letzte Rest entscheidet über die Farbe
-    public void SetBomb(Goal g, int f)
+    public virtual void SetBomb(Goal g, int f)
     {
         if (g.Face == f) return; if (g.Face >= 0) { W.Walk[g.Face] = true; foreach (int p in g.Pad) W.PadOf[p] = -1; }
         g.Face = f; g.Pad = new(); g.Empty(); if (f < 0) return;
@@ -307,7 +310,7 @@ public sealed partial class Game
         return n;
     }
     /// <summary>Pinselabdruck genau unter der Schnecke; gibt die verbrauchte Farbe zurück.</summary>
-    public double Brush(Snail s)
+    public virtual double Brush(Snail s)
     {
         if (Heat || (s.Skip && OnOwn(s))) return 0;
         int t = s.Team; var (u, v) = W.Uv(s.Face, s.P); Span<double> o = stackalloc double[6]; W.Surf(s.Face, u, v, o); double x = o[0], y = o[1], z = o[2]; var ro = s.R;
@@ -366,7 +369,7 @@ public sealed partial class Game
         }
         bursts.RemoveAll(b => !(b.I < b.L.Length && b.K < 1.2)); Quiet = false; Relink();
     }
-    void Relink() // welche Teams haben an welcher Feldkante durchgehende Farbe
+    protected void Relink() // welche Teams haben an welcher Feldkante durchgehende Farbe
     {
         foreach (int f in Fresh.L)
         {
@@ -459,7 +462,7 @@ public sealed partial class Game
 
     // ---------- Schritt ----------
     public void Mark() { foreach (var s in Snails) { s.LastFace = s.Face; for (int i = 0; i < 3; i++) s.LastP[i] = s.P[i]; } }
-    public void Step(double dt)
+    public virtual void Step(double dt)
     {
         if (Over) return;
         T += dt; if (Phase.Id != "final") Left -= dt; // das Finale hat keine Uhr
@@ -484,7 +487,7 @@ public sealed partial class Game
     }
     static double Dist(Snail a, Snail b) => M.Hypot(a.P[0] - b.P[0], a.P[1] - b.P[1], a.P[2] - b.P[2]);
     public static bool Near(Snail a, Snail b, double r) => Dist(a, b) < r;
-    void StepSnail(Snail s, double dt)
+    protected void StepSnail(Snail s, double dt)
     {
         s.Giving = 0; s.Slow = Math.Max(0, s.Slow - dt); s.Blocked = Math.Max(0, s.Blocked - dt);
         if (W.BaseOf[s.Face] == s.Team && s.Tank < s.Cap) { s.Tank = Math.Min(s.Cap, s.Tank + s.Cap * 0.75 * dt); if (s.Tank >= s.Cap) Emit(new Ev { Type = "full", S = s }); }
@@ -525,7 +528,7 @@ public sealed partial class Game
     }
     int PadHere(Snail s) { int i = W.PadOf[s.Face]; return i >= 0 && Accepts(W.Goals[i], s.Team) > 0 ? i : -1; }
     // Farbe abgeben: an ein Ziel oder an eine Mitspielerin
-    void ActOn(Snail s, double dt)
+    protected virtual void ActOn(Snail s, double dt)
     {
         if (s.Tank <= 0) return; Snail m = null;
         foreach (var o in Snails) if (o != s && o.Team == s.Team && o.Tank < o.Cap - 1 && Near(s, o, 2.2) && (o.Distress || PadHere(s) < 0) && (m == null || (o.Distress && !m.Distress))) m = o;
@@ -548,7 +551,7 @@ public sealed partial class Game
         else if (id == "light" && g.Type == "light" && !g.Done && g.Amt.All(a => a >= need - 0.01)) { g.Done = true; Emit(done); Left = Math.Min(Left, 3); }
     }
     bool AllDone(string type) => W.Goals.All(o => o.Type != type || o.Done);
-    public void CallHelp(Snail s) { if (!s.Distress && !s.Gull && W.BaseOf[s.Face] != s.Team) { s.Distress = true; s.DistressT = 0; StStuck++; Emit(new Ev { Type = "distress", S = s }); } }
+    public virtual void CallHelp(Snail s) { if (!s.Distress && !s.Gull && W.BaseOf[s.Face] != s.Team) { s.Distress = true; s.DistressT = 0; StStuck++; Emit(new Ev { Type = "distress", S = s }); } }
     public double PortTime(Snail s) => 6 + 1.6 * Math.Max(0, (int)W.Dist[s.Team][s.Face]) / (R.Speed * s.Spd);
-    public void StartPort(Snail s) { if (s.Port > 0 || W.BaseOf[s.Face] == s.Team) return; s.Port = s.PortDur = PortTime(s); s.Wish = null; Emit(new Ev { Type = "port", S = s }); }
+    public virtual void StartPort(Snail s) { if (s.Port > 0 || W.BaseOf[s.Face] == s.Team) return; s.Port = s.PortDur = PortTime(s); s.Wish = null; Emit(new Ev { Type = "port", S = s }); }
 }

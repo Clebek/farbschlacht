@@ -11,7 +11,7 @@
 //   link.set(data)     eigenen Stand an alle schicken; einzelne Sendungen dürfen verloren gehen
 (function (root) {
 'use strict';
-const { Game, ROLES, PHASES, NT, ALL, S, SS } = root.Sim, RK = Object.keys(ROLES);
+const Karten = root.Karten, { Game, ROLES, PHASES, NT, ALL, S, SS } = root.Sim, RK = Object.keys(ROLES);
 const MODES = ['idle', 'go', 'home', 'rescue', 'stuck', 'port', 'cut', 'wait', 'flee'];
 const SEND = 0.05, CHUNK = 1500, STEP = 0.22, BLOCK = 32, HASHES = 12, LOST = 2.5;
 
@@ -55,14 +55,14 @@ function hashBlock(g, b) { let h = 2166136261; const e = Math.min(g.W.nF, (b + 1
 
 const cleanName = n => String(n || '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 14);
 const num = (v, a, b, d) => typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, v)) : d;
-const cleanRules = r => ({ teamSize: Math.round(num(r && r.teamSize, 2, 4, 3)), tank: num(r && r.tank, 20, 200, 40), speed: num(r && r.speed, 3, 8, 5), enemySpeed: num(r && r.enemySpeed, 0.5, 1.3, 0.95), time: num(r && r.time, 0.1, 2, 1), need: num(r && r.need, 0.5, 10, 1), over: [0, 1, 2, 3].map(i => i ? num(r && r.over && r.over[i], 1, 25, i * 3) : 0) });
+const cleanRules = r => ({ teamSize: Math.round(num(r && r.teamSize, 2, 4, 3)), tank: num(r && r.tank, 20, 200, 40), speed: num(r && r.speed, 3, 8, 5), enemySpeed: num(r && r.enemySpeed, 0.5, 1.3, 0.95), time: num(r && r.time, 0.1, 2, 1), need: num(r && r.need, 0.5, 10, 1), map: Karten.get(r && r.map).id, over: [0, 1, 2, 3].map(i => i ? num(r && r.over && r.over[i], 1, 25, i * 3) : 0) });
 const R2 = v => Math.round(v * 100) / 100;
 
 class Match {
   // me: { name, team, role }; clock liefert ms
   constructor(link, me, clock) {
     this.link = link; this.me = me; this.now = clock || (() => performance.now()); this.game = null; this.role = null; this.visible = true; this.maxE = 0; this.seen = new Map();
-    this.sendT = 0; this.acc = 0; this.stats = { tx: 0, bytes: 0, repair: 0, warp: 0, paint: 0 }; this.on = { seat() {}, role() {} }; this.farewell = null;
+    this.sendT = 0; this.acc = 0; this.stats = { tx: 0, bytes: 0, repair: 0, warp: 0, paint: 0 }; this.on = { seat() {}, role() {} }; this.farewell = null; this.mapN = 0;
   }
   get id() { return this.link.id; }
   // ---------- Lobby ----------
@@ -70,6 +70,13 @@ class Match {
     const out = [{ id: this.id, me: true, name: cleanName(this.me.name) || 'Du', team: this.me.team, role: this.me.role, away: !this.visible, playing: !!this.game, rtt: 0 }];
     for (const [id, p] of this.link.peers()) { const d = p.data; if (!d) continue; const w = Array.isArray(d.w) ? d.w : []; out.push({ id, me: false, name: cleanName(d.n) || 'Gast', team: ALL.includes(w[0]) ? w[0] : 0, role: ROLES[w[1]] ? w[1] : 'all', away: !d.v || this.now() - p.at > 3000, playing: !!d.j }); }
     return out;
+  }
+  // Im Raum gilt für alle dieselbe Karte: die zuletzt gewählte (mapN zählt die Wahlen)
+  pickMap(id) { this.me.map = id; this.mapN++; }
+  agreeMap() { // übernimmt, was andere später gewählt haben; true, wenn sich etwas geändert hat
+    const at = id => Karten.LIST.findIndex(k => k.id === id), old = this.me.map;
+    for (const [, p] of this.link.peers()) { const k = p.data && p.data.k; if (!Array.isArray(k) || !Karten.own(k[0]) || !Number.isInteger(k[1]) || k[1] < 0 || k[1] > 1e9) continue; if (k[1] > this.mapN || (k[1] === this.mapN && at(k[0]) > at(this.me.map))) { this.me.map = k[0]; this.mapN = k[1]; } }
+    return this.me.map !== old;
   }
   running() { // laufende Partie im Raum, in die man einsteigen kann
     let best = null; for (const [id, p] of this.link.peers()) { const h = p.data && p.data.h; if (!h || h.y || !p.data.v || typeof h.g !== 'number' || typeof h.e !== 'number' || (h.S && h.S.o)) continue;
@@ -263,7 +270,7 @@ class Match {
   help() { const s = this.snail; if (!s) return; if (this.role === 'host') this.game.callHelp(s); else if (!s.distress) this.act[0]++; }
   port() { const s = this.snail; if (!s) return; if (this.role === 'host') { if (s.gull) return; if (s.port > 0) s.port = 0; else this.game.startPort(s); } else this.act[1]++; }
   push(force) {
-    const G = this.game, d = { n: cleanName(this.me.name), w: [this.me.team, this.me.role], v: this.visible ? 1 : 0, j: G ? this.g : 0 };
+    const G = this.game, d = { n: cleanName(this.me.name), w: [this.me.team, this.me.role], k: [this.me.map, this.mapN], v: this.visible ? 1 : 0, j: G ? this.g : 0 };
     if (G && this.role === 'host' && (this.visible || force)) d.h = this.packet(); else if (this.farewell) { if (this.now() < this.farewell.until) d.h = this.farewell.h; else this.farewell = null; }
     if (G && this.role === 'client') {
       const s = this.snail; if (s && this.warpW >= 0) { const P = this.mine.filter(m => m.sq > s.ack), p = []; for (const m of P.slice(0, 110)) p.push(m.f, m.u, m.v, m.fl); const last = P.length ? P[Math.min(P.length, 110) - 1].sq : this.sq; d.i = { w: this.warpW, n: last, p, h: s.h.map(v => Math.round(v * 100)), f: s.act ? 1 : 0, a: this.act }; } else d.i = { w: -1, a: this.act };

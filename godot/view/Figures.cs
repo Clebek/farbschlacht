@@ -80,9 +80,9 @@ public static class Figures
                 p.Add(Half(1), m, At(0, 0.72f, 0) * Scaled(1, -1, 1)).Add(Half(1), m, At(0, 1.5f, -0.62f, -0.95f)).Add(Shape.Cylinder(0.9f, 1.2f, 0.3f, 20), Gray, 0, 0.15f).Add(Shape.Sphere(0.42f, 22, 16), Lamp(new("fffbe8")), 0, 0.95f, 0.1f);
                 Glim(o, "bfeaff", 3, 2.6f, 11); break;
             }
-            case "spring": // großer Brunnen mit drei Schalen, reicht bis über die Empore
+            case "spring": // Brunnen mit drei Schalen, der große reicht bis über die Empore
             {
-                const float K = 1.68f; var m = Fl(y0 + 0.2f, y0 + 2.9f * K); v.H = 3.6f * K;
+                float K = g.R > 1 ? 1.68f : 1; var m = Fl(y0 + 0.2f, y0 + 2.9f * K); v.H = 3.6f * K;
                 p.Add(Shape.Lathe(new Vector2[] { new(0.01f, 0), new(1.4f, 0), new(1.46f, 0.55f), new(1.3f, 0.62f), new(1.2f, 0.4f), new(0.3f, 0.36f), new(0.22f, 1.2f), new(0.9f, 1.42f), new(0.94f, 1.6f), new(0.2f, 1.55f), new(0.15f, 2.2f), new(0.5f, 2.36f), new(0.52f, 2.5f), new(0.01f, 2.46f) }.Select(q => q * K).ToArray(), 40), m).Add(Shape.Sphere(0.2f * K, 18, 12), Gray, 0, 2.68f * K);
                 Glim(o, "ffe2a8", 3.6f * K, 2.4f, 20); break;
             }
@@ -110,6 +110,19 @@ public static class Figures
         p.Add(Shape.Cylinder(0.85f, 0.68f, 1.25f, 26, true), White, 0, 0.62f).Add(Shape.Cylinder(0.8f, 0.8f, 0.1f, 24), c, 0, 1.18f, 0, 0).Add(Shape.Torus(0.85f, 0.07f, 8, 26), Steel, At(0, 1.25f, 0, Mathf.Pi / 2), 0.02f);
         for (int i = 0; i < 6; i++) { float a = i * 1.05f + b.Team, h = 0.35f + (i * 37 % 5) * 0.11f; p.Add(Shape.Capsule(0.13f, h, 4, 10), c, Mathf.Cos(a) * 0.86f, 1.2f - h / 2, Mathf.Sin(a) * 0.86f, 0); }
         p.Add(Shape.Cylinder(0.05f, 0.05f, 3.6f, 8), Steel, 0, 1.8f, 0, 0.02f); Flag(o, c, 1.5f, 0.9f, 0, 3.15f, 0); p.Build(); return o;
+    }
+
+    /// <summary>Farbtopf oder Perle der Kampagne, steht auch an Wänden und Decken. Liefert den Teil, der sich dreht.</summary>
+    public static Node3D Find(Node3D scene, World W, Find f, bool pot, Color c)
+    {
+        var d = World.DIRS[W.Dir[f.Face]]; var n = new Vector3(d[0], d[1], d[2]); var o = new Node3D { Position = new(W.C[f.Face * 3], W.C[f.Face * 3 + 1], W.C[f.Face * 3 + 2]), Quaternion = n.Y < -0.5f ? new Quaternion(Vector3.Right, Mathf.Pi) : n.Y > 0.5f ? Quaternion.Identity : new Quaternion(Vector3.Up, n) }; scene.AddChild(o); var p = new Part(o); var gold = new Color("ffc414");
+        if (pot)
+        {
+            p.Add(Shape.Cylinder(0.42f, 0.33f, 0.6f, 20, true), White, 0, 0.32f).Add(Shape.Cylinder(0.39f, 0.39f, 0.06f, 20), c, 0, 0.56f, 0, 0).Add(Shape.Torus(0.42f, 0.05f, 8, 22), gold, At(0, 0.62f, 0, Mathf.Pi / 2), 0.02f);
+            for (int i = 0; i < 4; i++) { float a = i * 1.7f, h = 0.16f + i % 2 * 0.12f; p.Add(Shape.Capsule(0.075f, h, 4, 8), c, Mathf.Cos(a) * 0.42f, 0.56f - h / 2, Mathf.Sin(a) * 0.42f, 0); }
+        }
+        else p.Add(Shape.Sphere(0.27f, 20, 14), Lamp(new("fffbe8")), 0, 0.55f, 0, 0.04f).Add(Shape.Torus(0.42f, 0.035f, 8, 26), gold, At(0, 0.55f, 0, 1.2f), 0);
+        p.Build(); return p.Node;
     }
 
     public static void Rocks(Node3D scene)

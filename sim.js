@@ -1,6 +1,7 @@
 // Farbschlacht: Spielregeln ohne Grafik. Läuft im Browser und in Node (für Testspiele).
 (function (root) {
 'use strict';
+const Karten = root.Karten || require('./karten.js');
 
 // ---------- Stellschrauben ----------
 const RULES = {
@@ -11,6 +12,7 @@ const RULES = {
   enemySpeed: 1,        // Tempo der gegnerischen Teams
   time: 1,              // Faktor für die Dauer der Events
   need: 1,              // Faktor für die Farbmenge der Ziele
+  map: 'insel',         // Karte, siehe karten.js
 };
 const TEAMS = [
   { name: 'Rot', key: 'rot' }, { name: 'Gelb', key: 'gelb' }, { name: 'Grün', key: 'gruen' }, { name: 'Blau', key: 'blau' }, // Nachbarn auf der Insel in dieser Reihenfolge
@@ -57,8 +59,8 @@ function rng(seed) {
 }
 const turn = (k, x, z) => { for (; k > 0; k--) [x, z] = [-z, x]; return [x, z]; }; // Vierteldrehung um die Mitte
 
-function buildWorld(seed) {
-  const rand = rng(seed);
+// Die Inselstadt, alle anderen Karten stehen in karten.js
+function buildIsland(rand) {
   const vox = new Uint8Array(N * N * H), rel = new Int8Array(N * N * H).fill(-1);
   const id = (x, y, z) => x + N * (z + N * y);
   const solid = (x, y, z) => x >= 0 && z >= 0 && y >= 0 && x < N && z < N && y < H && vox[id(x, y, z)] > 0;
@@ -158,6 +160,15 @@ function buildWorld(seed) {
     quad(x, z, w, d, (X, Z, A, D) => each(X, Z, A, D, (u, v) => { for (let q = y - 3; q <= y + 1; q++) if (q < 0 || solid(u + MID, q, v + MID)) ok = false; })); if (!ok) continue;
     quad(x, z, w, d, (X, Z, A, D) => span(X, Z, A, D, y)); bridges++;
   }
+  return { vox, rel, goals, bases };
+}
+function buildWorld(seed, name = 'insel') {
+  const rand = rng(seed); return finishWorld(rand, name === 'insel' ? buildIsland(rand) : Karten.build(name, { N, H, MID, MIX, BOMBS: BOMB.n, turn }), Karten.get(name));
+}
+// Aus Würfeln, Zielen und Basen die begehbare Welt machen, auch für die Level der Kampagne (kampagne.js)
+function finishWorld(rand, { vox, rel, goals, bases }, info) {
+  const id = (x, y, z) => x + N * (z + N * y);
+  const solid = (x, y, z) => x >= 0 && z >= 0 && y >= 0 && x < N && z < N && y < H && vox[id(x, y, z)] > 0;
   // ---------- Oberflächen: jede sichtbare Würfelseite ist ein Feld ----------
   const map = new Int32Array(N * N * H * 6).fill(-1), F = [];
   for (let y = 0; y < H; y++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (solid(x, y, z))
@@ -165,7 +176,7 @@ function buildWorld(seed) {
       const D = DIRS[d]; if (d === 3 && y === 0) continue;
       if (!solid(x + D[0], y + D[1], z + D[2])) { map[id(x, y, z) * 6 + d] = F.length; F.push([x, y, z, d]); }
     }
-  const nF = F.length, W = { N, H, vox, rel, solid, F, nF, goals, bases, id };
+  const nF = F.length, W = { map: info, N, H, vox, rel, solid, F, nF, goals, bases, id };
   W.dir = new Uint8Array(nF); W.c = new Float32Array(nF * 3); W.nb = new Int32Array(nF * 4).fill(-1); W.kind = new Uint8Array(nF * 4);
   W.walk = new Uint8Array(nF).fill(1); W.base = new Int8Array(nF).fill(-1); W.sky = new Uint8Array(nF); W.deco = new Uint8Array(nF);
   const at = (x, y, z, d) => (x < 0 || y < 0 || z < 0 || x >= N || y >= H || z >= N) ? -1 : map[id(x, y, z) * 6 + d];
@@ -190,7 +201,7 @@ function buildWorld(seed) {
     }
   });
   for (const b of bases) {
-    b.faces = [];
+    b.faces = []; if (b.start) { b.spawn = [at(...b.start)]; continue; } // Kampagne: nur ein Startfeld, keine Basis zum Auftanken
     for (let z = b.z - 2; z <= b.z + 2; z++) for (let x = b.x - 2; x <= b.x + 2; x++) { const f = at(x, b.y - 1, z, 2); W.base[f] = b.team; b.faces.push(f); if (x === b.x && z === b.z) W.walk[f] = 0; }
     b.spawn = b.faces.filter(f => W.walk[f]);
   }
@@ -266,7 +277,7 @@ const TIDE = { id: 'tide', kind: 'tide', title: 'Flut' };
 class Game {
   constructor(opt = {}) {
     this.R = Object.assign({}, RULES, opt.rules);
-    this.W = buildWorld(opt.seed || 7);
+    this.W = opt.world || buildWorld(opt.seed || 7, this.R.map);
     this.rand = rng((opt.seed || 7) * 31 + (opt.run || 0));
     const W = this.W, n = W.nF;
     // Farbe je Messpunkt: Team, Deckung (ab 128 gilt der Punkt als bemalt), Stärke, letzte Verstärkung
@@ -301,6 +312,7 @@ class Game {
   toAI(s) { Object.assign(s, { human: false, wish: null, act: false, thick: false, mode: s.port > 0 ? 'port' : 'idle', path: null, pi: 0, goal: null, mate: null, think: this.rand() * 0.6, wait: 0, stuckT: 0, homeFail: 0 }); }
   emit(type, d) { this.events.push(Object.assign({ type }, d)); }
   get phase() { return PHASES[this.pi]; }
+  get warn() { return WARN; }
   get alarm() { // was als Nächstes Wege oder Schnecken bedroht
     const n = PHASES[this.pi + 1], p = this.phase; if (this.over || !n || !p) return null;
     if (n.tide && !p.tide) return TIDE; return (n.kind === 'heat' || n.kind === 'rain') && p.kind !== 'rain' ? n : null;
@@ -770,6 +782,6 @@ const W0l = (g, s) => g.W.low[s.face]; // Schnecke ist im Überflutungsgebiet
 const W0 = (g, s) => { const i = g.W.padOf[s.face]; return i >= 0 && g.accepts(g.W.goals[i], s.team) > 0 ? i : -1; };
 const W1 = (g, type) => g.W.goals.every(o => o.type !== type || o.done);
 
-const api = { S, SS, ROUND, noise3, Game, RULES, ROLES, TEAMS, MIX, PHASES, NT, ALL, WARN, EBB, FLOOD, LAND, SHORE, TOWN, BOMB, DIRS, TANG, N, H, MID, K, buildWorld };
+const api = { S, SS, ROUND, noise3, Game, RULES, ROLES, TEAMS, MIX, PHASES, NT, ALL, WARN, EBB, FLOOD, LAND, SHORE, TOWN, BOMB, DIRS, TANG, N, H, MID, K, buildWorld, finishWorld, rng };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; root.Sim = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
