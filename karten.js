@@ -9,11 +9,11 @@
 const LIST = [
   { id: 'insel', name: 'Inselstadt', info: 'Gassen, Hügel, Grotten und Brücken', tint: [1, 1, 1],
     tip: 'Kriech einen Turm hoch: Über die Brücken kommst du auf den Hügel und den anderen aus dem Weg.', tide: 'Strand, Grotten und Tunnel laufen voll. Geht nach oben!' },
-  { id: 'atoll', name: 'Inselkette', info: 'Neun Inseln: Jede Flut verschluckt die Sandbänke, nur die Brücken bleiben', tint: [1, 0.985, 0.95],
+  { id: 'atoll', name: 'Inselkette', info: 'Neun Inseln, Flut schluckt die Sandbänke', tint: [1, 0.985, 0.95],
     tip: 'Die Sandbank führt direkt zur Mittelinsel. Bei Flut verschwindet sie samt Farbe, dann bleiben nur die Brücken.', tide: 'Alle Sandbänke gehen unter. Rauf auf eine Insel!' },
   { id: 'schlucht', name: 'Schlucht', info: 'Drei Stockwerke: Flussbett, Höhlen und Felsbögen', tint: [1, 0.90, 0.79],
     tip: 'Durch die Höhlen im Fels geht es zu den Nachbarn, und kein Regen wäscht dort eure Wege weg. Oben warten die Kuppeln.', tide: 'Der Fluss füllt die Schlucht. Kriech die Felswand hoch!' },
-  { id: 'gaerten', name: 'Himmelsgärten', info: 'Schwebende Terrassen, auch kopfüber begehbar und dort regensicher', tint: [0.93, 0.985, 0.925],
+  { id: 'gaerten', name: 'Himmelsgärten', info: 'Schwebende Terrassen, kopfüber regensicher', tint: [0.93, 0.985, 0.925],
     tip: 'Kriech über den Rand auf die Unterseite: Kopfüber kommst du an den anderen vorbei, und Regen erreicht dich dort nicht.', tide: 'Die Sandwege laufen voll. Kriech an einer Säule hoch!' },
 ];
 const own = id => LIST.some(k => k.id === id);
