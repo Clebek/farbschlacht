@@ -6,7 +6,7 @@ sealed class Funk : ILink
     public Funk(string id, Func<double> clock) { Id = id; now = clock; }
     public async Task Open(string server, string code, bool create)
     {
-        await ws.ConnectAsync(new Uri($"{server}/raum/{code}?v=4&id={Id}{(create ? "&neu=1" : "")}"), CancellationToken.None);
+        await ws.ConnectAsync(new Uri($"{server}/raum/{code}?v=6&id={Id}{(create ? "&neu=1" : "")}"), CancellationToken.None);
         _ = Task.Run(async () => { var b = new byte[65536]; while (ws.State == WebSocketState.Open) { int n = 0; ValueWebSocketReceiveResult r; do { r = await ws.ReceiveAsync(b.AsMemory(n), CancellationToken.None); n += r.Count; } while (!r.EndOfMessage); if (r.MessageType == WebSocketMessageType.Close) break; rx.Writer.TryWrite(Encoding.UTF8.GetString(b, 0, n)); } });
         _ = Task.Run(async () => { await foreach (var s in tx.Reader.ReadAllAsync()) await ws.SendAsync(Encoding.UTF8.GetBytes(s), WebSocketMessageType.Text, true, CancellationToken.None); });
     }

@@ -274,8 +274,8 @@ ${HOLE}
       m.side = T.DoubleSide; this.add(o, half(-1), m, 0, 0.72); const lid = this.add(o, half(1), m, 0, 0.95, -0.35); lid.rotation.x = -0.95; lid.position.set(0, 1.5, -0.62);
       v.pearl = this.add(o, new T.SphereGeometry(0.42, 22, 16), new T.MeshBasicMaterial({ color: 0xfffbe8 }), 0, 0.95, 0.1); this.add(o, new T.CylinderGeometry(0.9, 1.2, 0.3, 20), gray, 0, 0.15);
       const lamp = new T.PointLight(0xbfeaff, 9, 11, 1.4); lamp.position.set(0, 3, 0); o.add(lamp); this.lamps.push(lamp);
-    } else if (g.type === 'spring') { // großer Brunnen mit drei Schalen, reicht bis über die Empore
-      const k = 1.68, m = v.mat = this.fillMat(g.y + 0.2, g.y + 2.9 * k); v.h = 3.6 * k;
+    } else if (g.type === 'spring') { // Brunnen mit drei Schalen, der große reicht bis über die Empore
+      const k = g.r > 1 ? 1.68 : 1, m = v.mat = this.fillMat(g.y + 0.2, g.y + 2.9 * k); v.h = 3.6 * k;
       this.add(o, L([[0.01, 0], [1.4, 0], [1.46, 0.55], [1.3, 0.62], [1.2, 0.4], [0.3, 0.36], [0.22, 1.2], [0.9, 1.42], [0.94, 1.6], [0.2, 1.55], [0.15, 2.2], [0.5, 2.36], [0.52, 2.5], [0.01, 2.46]].map(p => p.map(c => c * k)), 40), m); this.add(o, new T.SphereGeometry(0.2 * k, 18, 12), gray, 0, 2.68 * k);
       const lamp = new T.PointLight(0xffe2a8, 18, 20, 1.2); lamp.position.set(0, 3.6 * k, 0); o.add(lamp); this.lamps.push(lamp);
     } else if (g.type === 'bomb') { // Farbbombe: runder Kessel mit Lunte

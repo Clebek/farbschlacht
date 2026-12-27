@@ -1,6 +1,6 @@
 #if DEBUG
 // Nur zum Prüfen (nicht in der fertigen Fassung): spielt selbst, springt in der Zeit und speichert Bilder.
-// Beispiel: godot --path godot -- --probe=menu,spiel@20,karte --ziel=/tmp/bilder
+// Beispiel: godot --path godot -- --probe=menu,spiel@20,karte --ziel=/tmp/bilder --karte=atoll
 using System;
 using System.Collections.Generic;
 using System.Linq;

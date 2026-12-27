@@ -12,6 +12,7 @@ uniform sampler2DArray paint : filter_nearest, repeat_disable;
 uniform sampler3D noise : filter_linear, repeat_enable;
 uniform sampler2D cells : filter_linear_mipmap, repeat_enable;
 uniform vec3 team[4];
+uniform vec3 tint = vec3(1.0);
 const int PER = 14;
 varying vec3 from_sky;
 varying float vao;
@@ -67,7 +68,7 @@ void fragment() {
 		if (vdc < 1.5) fr = max(fr, (1.0 - smoothstep(0.015, 0.03, min(abs(q.x), abs(q.y - 0.04)))) * cut);
 		col = mix(col, vec3(0.70, 0.78, 0.90), cut); ink = fr * 0.9;
 	}
-	col = mix(col, vec3(0.60, 0.68, 0.82), ink * 0.75);
+	col = mix(col, vec3(0.60, 0.68, 0.82), ink * 0.75) * tint;
 	// Farbe: vier Messpunkte mischen; so entsteht eine weiche Kante genau entlang der Spur
 	vec2 tp = clamp(vp, 0.0, 0.9999) * 8.0, ti = floor(tp), tf = tp - ti;
 	int id = int(vid + 0.5), layer = id / (PER * PER), slot = id % (PER * PER);

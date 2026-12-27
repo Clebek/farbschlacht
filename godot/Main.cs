@@ -21,9 +21,13 @@ public sealed partial class Main : Node
 
     public override void _Ready()
     {
-        var args = OS.GetCmdlineUserArgs().Select(a => a.TrimStart('-').Split('=', 2)).ToDictionary(a => a[0], a => a.Length > 1 ? a[1] : ""); server = args.GetValueOrDefault("server"); set.Load(); GetTree().AutoAcceptQuit = false;
+        var args = OS.GetCmdlineUserArgs().Select(a => a.TrimStart('-').Split('=', 2)).ToDictionary(a => a[0], a => a.Length > 1 ? a[1] : ""); server = args.GetValueOrDefault("server"); set.Load();
+#if DEBUG
+        if (args.TryGetValue("karte", out var mk)) set.Map = MapInfo.Get(mk).Id;
+#endif
+        GetTree().AutoAcceptQuit = false;
         AddChild(view = new Scene()); AddChild(snd = new Sound()); AddChild(music = new Music(set.Song, set.Volume) { OnChange = MusicText }); var ui = new CanvasLayer(); AddChild(ui); var root = Kit.Full(new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Kit.Theme() }); ui.AddChild(root);
-        root.AddChild(hud = new Hud(view, snd)); root.AddChild(menu = new Menu(set) { OnStart = Start, OnOpen = () => Room(SocketLink.NewCode(), true), OnJoin = JoinCode, OnLeave = LeaveRoom, OnCopy = () => { DisplayServer.ClipboardSet(SocketLink.PAGE + "#" + link.Code); menu.Say("Link kopiert. Schick ihn an deine Mitspieler. Mit dem Link spielen sie im Browser, mit dem Code auch in diesem Programm."); }, OnQuit = Bye, OnGfx = Gfx, OnMusic = () => Songs(true) }); Sheets(root); MusicText();
+        root.AddChild(hud = new Hud(view, snd)); root.AddChild(menu = new Menu(set) { OnStart = Start, OnOpen = () => Room(SocketLink.NewCode(), true), OnJoin = JoinCode, OnLeave = LeaveRoom, OnCopy = () => { DisplayServer.ClipboardSet(SocketLink.PAGE + "#" + link.Code); menu.Say("Link kopiert. Schick ihn an deine Mitspieler. Mit dem Link spielen sie im Browser, mit dem Code auch in diesem Programm."); }, OnQuit = Bye, OnGfx = Gfx, OnMap = k => { if (link != null && match != null) match.PickMap(k); set.Map = me.Map = k; ShowMap(); }, OnMusic = () => Songs(true) }); Sheets(root); MusicText();
         meter = Kit.Label("", 13, Colors.White, Kit.Text); meterBox = Kit.Pin(Kit.Panel(Kit.Box(Kit.Ink, 0, 10, 12, 8), meter), 1, 0, -16, 200); meterBox.Visible = false; root.AddChild(meterBox);
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true); if (set.Full) GetWindow().Mode = Window.ModeEnum.Fullscreen; view.SetQuality(set.Gfx); GetWindow().SizeChanged += view.Apply; ToMenu();
         if (args.TryGetValue("raum", out var c)) Room(SocketLink.CleanCode(c), true);
@@ -54,7 +58,8 @@ public sealed partial class Main : Node
     // ---------- Start, Pause, Ende ----------
     bool Shared => link != null && link.Peers.Count > 0;
     void Use(Game g) { game = g; hud.Game = g; hud.Match = match; hud.Link = link; view.Load(g); }
-    readonly Me me = new(); void Mine() { me.Name = set.Name; me.Team = set.Team; me.Role = set.Role; }
+    readonly Me me = new(); void Mine() { me.Name = set.Name; me.Team = set.Team; me.Role = set.Role; me.Map = set.Map; }
+    void ShowMap() { set.Save(); menu.Refresh(); if (state == "menu" && game.W.Map.Id != set.Map) Demo(); } // die gewählte Karte dreht sich hinter dem Menü
     void NewMatch()
     {
         Mine(); var m = match = new Match((ILink)link ?? new Solo(), me, () => Now); m.OnSeat = (s, nameOnly) => { if (m != match || view.Game != m.Game || m.Game == null) return; if (!nameOnly) view.Redo(s); if (s == m.Game.Human) view.Snap = true; if (state != "menu") hud.Build(); };
@@ -74,13 +79,13 @@ public sealed partial class Main : Node
     // ---------- Raum ----------
     static string Why(string e) => e switch { "nobody" => "Diesen Raum gibt es nicht. Stimmt der Code?", "full" => "Der Raum ist voll.", _ => "Der Spielserver ist gerade nicht erreichbar. Versuch es gleich noch einmal." };
     void JoinCode(string t) { string c = SocketLink.CleanCode(t); if (c.Length < 5) menu.Say("Der Code hat fünf Zeichen."); else Room(c, false); }
-    void Room(string code, bool make) { if (link != null) LeaveRoom(); link = new SocketLink(server, code, make); match = null; skip = new(); roomT = 0; lobbyT = 0; menu.Say("Verbinde …"); menu.Room(null, true); }
+    void Room(string code, bool make) { if (link != null) LeaveRoom(); link = new SocketLink(server, code, make); create = make; match = null; skip = new(); roomT = 0; lobbyT = 0; menu.Say("Verbinde …"); menu.Room(null, true); }
     void LeaveRoom() { if (match?.Game != null) match.Leave(); if (link != null) closing.Add((link, Now + 300)); link = null; match = null; menu.Room(null, false); menu.Say(""); menu.StartText("Allein spielen"); }
     void Lobby(double dt) // Liste der Anwesenden; beginnt jemand eine Partie, geht es für alle los
     {
         if (link == null) return; if (link.Error != null) { string e = link.Error; LeaveRoom(); menu.Say(Why(e)); return; }
-        if (match == null) { if (!link.Entered) return; NewMatch(); match.Push(); menu.Say(""); menu.Room(link.Code, false); }
-        Mine(); roomT += dt; if ((lobbyT -= dt) > 0) return; lobbyT = 0.2; var r = match.Running(); menu.StartText(r == null ? "Partie starten" : "Einsteigen"); if (r is { } q) { int g = J.I(q.h["g"]); if (roomT < 2) skip.Add(g); else if (!skip.Contains(g)) { Enter(q); return; } } menu.Who(match.Players());
+        if (match == null) { if (!link.Entered) return; NewMatch(); match.MapN = create ? 1 : 0; match.Push(); menu.Say(""); menu.Room(link.Code, false); }
+        Mine(); roomT += dt; if ((lobbyT -= dt) > 0) return; lobbyT = 0.2; if (match.AgreeMap()) { set.Map = me.Map; ShowMap(); } var r = match.Running(); menu.StartText(r == null ? "Partie starten" : "Einsteigen"); if (r is { } q) { int g = J.I(q.h["g"]); if (roomT < 2) skip.Add(g); else if (!skip.Contains(g)) { Enter(q); return; } } menu.Who(match.Players());
     }
 
     // ---------- Sieg, Zeitraffer, Endstand ----------

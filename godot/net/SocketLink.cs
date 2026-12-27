@@ -10,7 +10,7 @@ namespace Farbschlacht.Net;
 public sealed class SocketLink : ILink
 {
     // Ändert sich das Protokoll, PROTO hier und in ../link.js hochzählen: Dann treffen sich nur Spieler mit derselben Fassung.
-    const int PROTO = 5; const string ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; public const string SERVER = "wss://farbschlacht-server.farbschlacht-insel.workers.dev", PAGE = "https://clebek.github.io/farbschlacht/";
+    const int PROTO = 6; const string ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; public const string SERVER = "wss://farbschlacht-server.farbschlacht-insel.workers.dev", PAGE = "https://clebek.github.io/farbschlacht/";
     public string Id { get; } = new(Enumerable.Range(0, 12).Select(_ => "0123456789abcdefghijklmnopqrstuvwxyz"[System.Security.Cryptography.RandomNumberGenerator.GetInt32(36)]).ToArray());
     public Dictionary<string, Peer> Peers { get; } = new(); public string Code; public string Error; public bool Entered;
     static readonly System.Text.Json.JsonSerializerOptions PLAIN = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }; // Umlaute und + kurz lassen

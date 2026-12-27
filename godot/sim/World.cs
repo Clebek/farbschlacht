@@ -54,7 +54,7 @@ public sealed class Goal
     public Goal At(double x, double y, double z) { var g = (Goal)MemberwiseClone(); g.X = x; g.Y = y; g.Z = z; return g; }
 }
 
-public sealed class World
+public sealed partial class World
 {
     // Farbe liegt in einem feinen Raster: je Würfelseite SxS Messpunkte, Randpunkte teilen sich Nachbarn
     public const int S = 9, SS = S * S, NT = 4;
@@ -101,19 +101,20 @@ public sealed class World
     record Box(int X0, int Z0, int X1, int Z1, int Top);
 
     // Die Insel sieht aus Sicht jedes Teams gleich aus: ein Viertel wird gebaut und dreimal um die Mitte gedreht
-    static readonly Dictionary<int, World> made = new();
-    /// <summary>Unbenutzte Insel. Die teuren Teile entstehen nur einmal und werden von allen Partien geteilt.</summary>
-    public static World For(int seed)
+    static readonly Dictionary<(int, string), World> made = new();
+    /// <summary>Unbenutzte Karte. Die teuren Teile entstehen nur einmal und werden von allen Partien geteilt.</summary>
+    public readonly MapInfo Map;
+    public static World For(int seed, string map = "insel")
     {
-        if (!made.TryGetValue(seed, out var a)) made[seed] = a = new World(seed);
+        if (!made.TryGetValue((seed, map), out var a)) made[(seed, map)] = a = new World(seed, map);
         var W = (World)a.MemberwiseClone(); W.Walk = (bool[])a.Walk.Clone(); W.PadOf = (sbyte[])a.PadOf.Clone(); // ändern sich durch Farbbomben
         W.Goals = a.Goals.Select(g => { var c = g.At(g.X, g.Y, g.Z); c.Amt = new double[NT]; return c; }).ToList(); return W;
     }
-    World(int seed)
+    World(int seed, string map)
     {
-        var rand = new Rng(seed);
+        Map = MapInfo.Get(map); var rand = new Rng(seed);
         Vox = new byte[N * N * H]; Rel = new sbyte[N * N * H]; Array.Fill(Rel, (sbyte)-1);
-        BuildBlocks(rand); BuildFaces(rand); BuildPads(); BuildWays(); BuildRounding(); BuildWash();
+        if (Map.Id == "insel") BuildBlocks(rand); else BuildMap(Map.Id); BuildFaces(rand); BuildPads(); BuildWays(); BuildRounding(); BuildWash();
     }
 
     void BuildBlocks(Rng rand)

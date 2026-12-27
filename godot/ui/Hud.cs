@@ -15,7 +15,7 @@ public sealed partial class Hud : Control
     static readonly Dictionary<string, (string name, string text)> ALARM = new()
     {
         ["heat"] = ("Mittagshitze", "Neue Farbe hält dann nicht. Bleibt auf eurer Spur!"), ["rain"] = ("Regenguss", "Dünne Wege werden weggewaschen, dicke halten."),
-        ["tide"] = ("Flut", "Strand, Grotten und Tunnel laufen voll. Geht nach oben!"), ["storm"] = ("Unwetter", "Trifft auch starke Wege. Nur ein voller Leuchtturm hilft."),
+        ["tide"] = ("Flut", ""), ["storm"] = ("Unwetter", "Trifft auch starke Wege. Nur ein voller Leuchtturm hilft."),
     };
     static readonly Dictionary<string, string> MODE = new() { ["go"] = "liefert", ["home"] = "tankt nach", ["rescue"] = "rettet", ["stuck"] = "sitzt fest", ["port"] = "teleportiert", ["cut"] = "kappt Wege", ["idle"] = "wartet" };
 
@@ -106,7 +106,7 @@ public sealed partial class Hud : Control
         if (h.Tank < 1 && !h.Lk && !home) return "Abgeschnitten! [k]Q[/k] ruft dein Team, [k]R[/k] teleportiert dich langsam zurück"; int lv = Math.Clamp(h.WallLev, 1, 3);
         if (h.Blocked > 0) return h.BWhy == "dry" ? "Zu trocken! In der Mittagshitze geht es nur auf eurer eigenen Spur weiter." : h.BWhy == "foreign" ? "Gesperrt! Zum Übermalen fehlt dir Farbe." : "Zu wenig Farbe für neue Wege. Hol Nachschub an der Basis.";
         if (h.Slow > 0) return $"Du übermalst eine {new[] { "dünne", "mittlere", "dicke" }[lv - 1]} fremde Spur. Das kostet {G.R.Over[lv]}-mal so viel Farbe.";
-        return Tut switch { 0 => "[k]W[/k] [k]A[/k] [k]S[/k] [k]D[/k] zum Kriechen, Maus zum Umsehen", 1 => "Kriech einen Turm hoch: Über die Brücken kommst du auf den Hügel und den anderen aus dem Weg.", 2 => "Bring Farbe zu einer Kuppel mit eurer Fahne. Sie stehen drüben bei den anderen.", 3 => "Tipp: Fremde Farbe sperrt. Mit [k]Umschalt[/k] wird deine Spur dicker und schwerer zu übermalen.", _ => "" };
+        return Tut switch { 0 => "[k]W[/k] [k]A[/k] [k]S[/k] [k]D[/k] zum Kriechen, Maus zum Umsehen", 1 => G.W.Map.Tip, 2 => "Bring Farbe zu einer Kuppel mit eurer Fahne. Sie stehen drüben bei den anderen.", 3 => "Tipp: Fremde Farbe sperrt. Mit [k]Umschalt[/k] wird deine Spur dicker und schwerer zu übermalen.", _ => "" };
     }
 
     public void Update(double dt)
@@ -154,7 +154,7 @@ public sealed partial class Hud : Control
     {
         var n = G.Alarm; bool on = n != null && G.Left <= Data.Warn && !(n.Id == "storm" && G.W.Goals[0].Done); alarm.Visible = glow.Visible = on; Slim(on); if (!on) { lastTick = -1; return; }
         int sec = (int)Math.Max(0, Math.Ceiling(G.Left)); var (name, txt) = ALARM.TryGetValue(n.Id, out var a) ? a : ALARM[n.Kind]; bool tide = n.Kind == "tide", heat = n.Kind == "heat", safe = tide ? G.W.Low[h.Face] == 0 : h.Lk || G.W.BaseOf[h.Face] == h.Team;
-        warn = heat ? new("ff8a00") : tide ? new("0a6fae") : new("3d5a8c"); glowMat.SetShaderParameter("size", Size); Skin(alarm, Kit.Box(warn, 0, 12, 12, 5)); var fg = heat ? Kit.Ink : Colors.White; Set(alHead, $"{name} in {sec} s").AddThemeColorOverride("font_color", fg); Set(alText, txt).AddThemeColorOverride("font_color", fg);
+        warn = heat ? new("ff8a00") : tide ? new("0a6fae") : new("3d5a8c"); glowMat.SetShaderParameter("size", Size); Skin(alarm, Kit.Box(warn, 0, 12, 12, 5)); var fg = heat ? Kit.Ink : Colors.White; Set(alHead, $"{name} in {sec} s").AddThemeColorOverride("font_color", fg); Set(alText, tide ? G.W.Map.Tide : txt).AddThemeColorOverride("font_color", fg);
         Set(alYou, tide ? safe ? "Du bist hoch genug." : "Du bist zu tief!" : safe ? "Du hast Anschluss." : "Du bist abgeschnitten!").AddThemeColorOverride("font_color", safe ? fg : new("c3122f")); Skin(alYouBox, safe ? new StyleBoxEmpty() : Kit.Box(Colors.White, 0, 8, 10, 1));
         if (sec <= 5 && sec != lastTick) snd.Play(880, 0.1, 0.1, 'q'); lastTick = sec;
     }

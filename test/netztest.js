@@ -15,7 +15,7 @@ const rep=t=>{const h=nodes.find(n=>n.m.role==='host'&&!n.off&&n.link.up);consol
 module.exports={nodes,add,run,rep,size,link,get T(){return T},get maxsz(){return maxsz}};
 if(require.main===module){
 const A=add('aaa',0,'all'),B=add('bbb',1,'scout'),C=add('ccc',1,'tank');
-run(1);A.m.start({teamSize:3});const j=n=>{const r=n.m.running();if(r){n.m.join(r);n.m.t0=T}else console.log('no match',n.id)};run(.5);j(B);j(C);
+run(1);A.m.start({teamSize:3,map:process.env.KARTE});const j=n=>{const r=n.m.running();if(r){n.m.join(r);n.m.t0=T}else console.log('no match',n.id)};run(.5);j(B);j(C);
 let t0=T,s0={...size};run(10);rep('10s');run(20);rep('30s');console.log('host kB/s',((size.aaa-(s0.aaa||0))/((T-t0)/1000)/1024).toFixed(1),'client',((size.bbb-(s0.bbb||0))/((T-t0)/1000)/1024).toFixed(1),'max packet',maxsz);
 const D=add('ddd',2,'mason');run(1);j(D);let t=T;run(1);console.log('late want',D.m.want.size);for(let k=0;k<20&&(D.m.want.size||T-t<1500);k++){run(.5);console.log(D.m.want.size,diff(A.m.game,D.m.game))};console.log('late sync ms',T-t);rep('late join');
 run(40);rep('mix');A.m.hide(true);run(.1);A.off=true;run(4);rep('host hidden');run(5);A.off=false;A.m.hide(false);run(4);rep('host back');

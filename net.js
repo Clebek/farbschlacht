@@ -75,7 +75,7 @@ class Match {
   pickMap(id) { this.me.map = id; this.mapN++; }
   agreeMap() { // übernimmt, was andere später gewählt haben; true, wenn sich etwas geändert hat
     const at = id => Karten.LIST.findIndex(k => k.id === id), old = this.me.map;
-    for (const [, p] of this.link.peers()) { const k = p.data && p.data.k; if (!Array.isArray(k) || !Karten.own(k[0]) || !Number.isInteger(k[1])) continue; if (k[1] > this.mapN || (k[1] === this.mapN && at(k[0]) > at(this.me.map))) { this.me.map = k[0]; this.mapN = k[1]; } }
+    for (const [, p] of this.link.peers()) { const k = p.data && p.data.k; if (!Array.isArray(k) || !Karten.own(k[0]) || !Number.isInteger(k[1]) || k[1] < 0 || k[1] > 1e9) continue; if (k[1] > this.mapN || (k[1] === this.mapN && at(k[0]) > at(this.me.map))) { this.me.map = k[0]; this.mapN = k[1]; } }
     return this.me.map !== old;
   }
   running() { // laufende Partie im Raum, in die man einsteigen kann

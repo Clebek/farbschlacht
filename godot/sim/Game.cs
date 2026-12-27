@@ -16,6 +16,7 @@ public sealed class Rules
     public double EnemySpeed = 1;                // Tempo der gegnerischen Teams
     public double Time = 1;                      // Faktor für die Dauer der Events
     public double Need = 1;                      // Faktor für die Farbmenge der Ziele
+    public string Map = "insel";                 // Karte, siehe Maps.cs
 }
 
 /// <summary>Wid: Breite der Spur, Lev: Stärke der Spur ohne Umschalttaste.</summary>
@@ -115,7 +116,7 @@ public sealed partial class Game
 
     public Game(int seed = 7, int run = 0, int team = -1, string role = "all", Rules rules = null, string[][] comp = null)
     {
-        R = rules ?? new Rules(); W = World.For(seed); Rand = new Rng((double)seed * 31 + run); int n = W.NF;
+        R = rules ?? new Rules(); W = World.For(seed, R.Map); Rand = new Rng((double)seed * 31 + run); int n = W.NF;
         Own = new sbyte[n * SS]; Array.Fill(Own, (sbyte)-1); Amt = new byte[n * SS]; Lev = new byte[n * SS]; tch = new ushort[n * SS];
         Area = new float[n * NT]; Tot = new float[n]; Lvl = new float[n]; Link = new byte[n * 4]; Thru = new ushort[n * NT];
         Dirty = new FaceSet(n); Fresh = new FaceSet(n); Chg = new double[(n >> 5) + 1]; Array.Fill(Chg, -9);

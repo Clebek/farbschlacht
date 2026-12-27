@@ -36,10 +36,23 @@ public sealed partial class Scene : Node3D
     public void Load(Game g)
     {
         Film = null; Game = g; root?.QueueFree(); root = new Node3D(); AddChild(root); block.Clear(); var W = g.W;
-        city = new City(W); root.AddChild(city); for (int f = 0; f < W.NF; f++) city.Put(g.Own, g.Amt, g.Lev, f); g.Dirty.Clear();
+        if (coastOf != W.Map.Id) { coastOf = W.Map.Id; seaMat.SetShaderParameter("coast", Coast(W)); } city = new City(W); root.AddChild(city); for (int f = 0; f < W.NF; f++) city.Put(g.Own, g.Amt, g.Lev, f); g.Dirty.Clear();
         Goals = W.Goals.Select(x => Figures.Goal(root, x)).ToArray(); foreach (var v in Goals) block.Add((v.O, v.H, v.G.R + 0.75f)); foreach (var b in W.Bases) block.Add((Figures.Base(root, b), 2, 1.75f));
         snails = g.Snails.Select(s => Figures.Snail(root, s, s == g.Human)).ToArray(); for (int i = 0; i < drop.Length; i++) drop[i].L = 0;
         rainAmt = 0; Mode = "orbit"; Orbit = 0.6f; Over = 0; seaY = (float)g.Sea; hot = pRain = pHeat = 0; Apply();
+    }
+    // Abstand zur Küste je Meter, für Brandung und Farbe des Wassers. Rot: bei Ebbe, Grün: bei Flut
+    string coastOf;
+    static ImageTexture Coast(World W)
+    {
+        const int n = 128, o = World.MID - n / 2, far = 31; var d = new byte[n * n * 2]; var row = new int[n * n];
+        for (int c = 0; c < 2; c++)
+        {
+            int y = c * 5;
+            for (int z = 0; z < n; z++) { int k = far; for (int x = 0; x < n; x++) { k = W.Solid(x + o, y, z + o) ? 0 : k + 1; row[z * n + x] = Math.Min(far, k); } k = far; for (int x = n - 1; x >= 0; x--) { k = W.Solid(x + o, y, z + o) ? 0 : k + 1; row[z * n + x] = Math.Min(row[z * n + x], k); } }
+            for (int z = 0; z < n; z++) for (int x = 0; x < n; x++) { int m = far * far; for (int j = Math.Max(0, z - far); j <= Math.Min(n - 1, z + far); j++) { int r = row[j * n + x]; m = Math.Min(m, r * r + (j - z) * (j - z)); } d[(z * n + x) * 2 + c] = (byte)(Math.Sqrt(m) * 8); }
+        }
+        return ImageTexture.CreateFromImage(Image.CreateFromData(n, n, false, Image.Format.Rg8, d));
     }
     /// <summary>Schnecke neu aufbauen, wenn Rolle oder eigene Schnecke wechselt.</summary>
     public void Redo(Snail s) { int i = Array.IndexOf(Game.Snails, s); snails[i].Root.QueueFree(); snails[i].Gull.O.QueueFree(); snails[i] = Figures.Snail(root, s, s == Game.Human); }
@@ -112,7 +125,7 @@ public sealed partial class Scene : Node3D
         var g = Game; var W = g.W; time += dt; float t = time; var ph = g.Phase; if (g.Over) g.Animate(dt);
         Phase fp = Film?.Now is { } shot && shot.Pi < Data.Phases.Length ? Data.Phases[shot.Pi] : null; string fk = Film != null ? fp?.Kind ?? "calm" : null; // Wetter im Zeitraffer
         double sy = Film != null ? fp?.Tide == true ? World.FLOOD : World.EBB : g.Over ? World.EBB : g.Sea; seaY += (float)(sy - seaY) * Ease(Film != null ? 3 : 5, dt); sea.Position = new(MID, seaY + 0.03f * Mathf.Sin(t * 1.1f), MID);
-        seaMat.SetShaderParameter("shore_r", (float)(World.SHORE + (World.LAND - World.SHORE) * M.Clamp((seaY - 0.8) / 0.4, 0, 1)));
+        seaMat.SetShaderParameter("flood", (float)M.Clamp((seaY - 0.8) / 0.4, 0, 1));
         if (Film != null) g.Dirty.Clear(); else if (g.Dirty.Count > 0) { foreach (int f in g.Dirty.L) city.Put(g.Own, g.Amt, g.Lev, f); g.Dirty.Clear(); }
         city.Upload();
         bool live = !g.Over && ph != null; float wet = fk != null ? fk == "rain" ? 1 : 0 : live && ph.Kind == "rain" ? 1 : live && ph.Id == "light" ? 0.45f : 0; var al = g.Alarm; float pre = al != null ? (float)M.Clamp(1 - g.Left / Data.Warn, 0, 1) * 1.6f : 0; pre = Math.Min(1, pre);
