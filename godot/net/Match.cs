@@ -58,7 +58,7 @@ public sealed partial class Match
     public static string CleanName(string n) { n = new string((n ?? "").Where(c => char.IsLetter(c) || char.IsDigit(c) || c is ' ' or '_' or '.' or '-').ToArray()).Trim(); return n.Length > 14 ? n[..14] : n; }
     static Rules CleanRules(JsonNode r) => new()
     {
-        TeamSize = (int)M.Round(J.Num(r?["teamSize"], 2, 4, 3)), Tank = J.Num(r?["tank"], 20, 80, 40), Speed = J.Num(r?["speed"], 3, 8, 5), EnemySpeed = J.Num(r?["enemySpeed"], 0.5, 1.3, 0.95), Time = J.Num(r?["time"], 0.1, 2, 1), Need = J.Num(r?["need"], 0.5, 2, 1),
+        TeamSize = (int)M.Round(J.Num(r?["teamSize"], 2, 4, 3)), Tank = J.Num(r?["tank"], 20, 200, 40), Speed = J.Num(r?["speed"], 3, 8, 5), EnemySpeed = J.Num(r?["enemySpeed"], 0.5, 1.3, 0.95), Time = J.Num(r?["time"], 0.1, 2, 1), Need = J.Num(r?["need"], 0.5, 10, 1),
         Over = Enumerable.Range(0, 4).Select(i => i > 0 ? J.Num(J.At(J.A(r?["over"]), i), 1, 25, i * 3) : 0).ToArray(),
     };
     static JsonObject RulesJson(Rules r) => new() { ["teamSize"] = r.TeamSize, ["tank"] = r.Tank, ["speed"] = r.Speed, ["enemySpeed"] = r.EnemySpeed, ["time"] = r.Time, ["need"] = r.Need, ["over"] = Arr(r.Over) };

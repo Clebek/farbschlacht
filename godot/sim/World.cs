@@ -47,7 +47,7 @@ public sealed class Goal
 {
     public int Id; public string Type, Name = ""; public double X, Y, Z;
     public double[] Amt = new double[World.NT];
-    public int Owner = -1, Stage, Team = -1, Face = -1; public bool Done, Perm, Far; public int[] Pair; public double Ang;
+    public int Owner = -1, Stage, Team = -1, Face = -1; public bool Done, Perm, Far; public int[] Pair; public double Ang; public int R = 1; // R: so weit reicht der Sockel, darum herum wird gefüllt
     public List<int> Pad = new();
     public void Empty() => Array.Clear(Amt);
     public double Sum() { double s = 0; foreach (var a in Amt) s += a; return s; }
@@ -165,7 +165,7 @@ public sealed class World
         Quad(16, 16, 5, 5, (x, z, w, d, k) => { Pillar(x, z, w, d, TOWN + 12); AddGoal("mill", x + 2, TOWN + 12, z + 2, new Goal { Name = "Windmühle", Perm = true }); });
         foreach (int z0 in new[] { 6, -10 }) Quad(16, z0, 5, 5, (x, z, w, d, _) => Pillar(x, z, w, d, DECK));
         Quad(18, 18, 1, 1, (x, z, w, d, k) => AddGoal("shell", x, 1, z, new Goal { Name = "Perlmuschel", Perm = true })); // in jeder Grotte
-        AddGoal("spring", 0, TOWN + 4, 0, new Goal { Name = "Alte Quelle", Perm = true }); // in der Halle unter dem Leuchtturm
+        AddGoal("spring", 0, TOWN, 0, new Goal { Name = "Große Quelle", Perm = true, R = 2 }); // in der Halle unter dem Leuchtturm
         for (int i = 0; i < BOMBS; i++) { AddGoal("bomb", 0, 0, 0, new Goal { Name = "Farbbombe" }); } // Plätze werden im Spiel ausgelost
         Each(-MID, -MID, N, N, (x, z, c) => { for (int y = 0; y < hgt[c]; y++) Vox[Id(x + MID, y, z + MID)] = 1; });
         foreach (bool s in new[] { true, false })
@@ -182,7 +182,11 @@ public sealed class World
         Cut(23, 17, 11, 3, 1, 4); Cut(17, 23, 3, 11, 1, 4);        // Ausgänge zum Strand
         Cut(-13, 17, 27, 3, 1, 4);                                 // Tunnel zur nächsten Grotte
         Cut(11, 17, 3, 3, 5, 1);                                   // Schacht in die Stadt
-        Hole(-5, -5, 11, 11, TOWN + 4, 5); Cut(6, -1, 5, 3, TOWN + 4, 3); // Halle im Hügel mit vier Eingängen
+        // Große Halle auf Höhe der Stadt mit Empore ringsum; Tunnel führen von jeder Basis ebenerdig hindurch, die oberen Eingänge auf die Empore
+        Each(-8, -8, 17, 17, (x, z, _) => { if (M.Hypot(x, z) < 9) { Hole(x, z, 1, 1, TOWN, 3); Hole(x, z, 1, 1, TOWN + 4, 3); } });
+        Hole(-4, -4, 9, 9, TOWN + 3, 1); Hole(-5, -5, 11, 11, TOWN + 7, 2); // Öffnung in der Empore und Kuppel
+        Quad(5, 5, 1, 1, (x, z, _, _, _) => { for (int y = TOWN; y < TOWN + 3; y++) Vox[Id(x + MID, y, z + MID)] = 1; }); // Säulen
+        Cut(8, -2, 13, 5, TOWN, 3); Cut(8, -1, 3, 3, TOWN + 4, 3);
 
         // ---------- Häuser ----------
         (int, int) Top(int x0, int z0, int w, int d) { int m = 0, lo = 99; Each(x0, z0, w, d, (x, z, c) => { m = Math.Max(m, hgt[c]); lo = Math.Min(lo, hgt[c]); }); return (m, lo); }
@@ -286,7 +290,7 @@ public sealed class World
             {
                 double dx = Math.Abs(C[f * 3] - g.X), dz = Math.Abs(C[f * 3 + 2] - g.Z);
                 if (g.Type == "boat") { if (M.Hypot(dx, dz) < 4.1 && C[f * 3 + 1] == 1) g.Pad.Add(f); }
-                else if (C[f * 3 + 1] == g.Y) { double m = Math.Max(dx, dz); if (m <= 1) Walk[f] = false; else if (m == 2) g.Pad.Add(f); }
+                else if (C[f * 3 + 1] == g.Y) { double m = Math.Max(dx, dz); if (m <= g.R) Walk[f] = false; else if (m == g.R + 1) g.Pad.Add(f); }
             }
         }
         Low = new byte[NF]; var L = new List<int>(); for (int f = 0; f < NF; f++) if (C[f * 3 + 1] < FLOOD) { Low[f] = 1; L.Add(f); }

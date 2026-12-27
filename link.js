@@ -6,7 +6,7 @@
 // Neuen die Anwesenden. Geht die Person, übernimmt jemand anderes die Tür. Schnittstelle siehe Kopf von net.js.
 (function () {
 'use strict';
-const PROTO = 4, PRE = `farbschlacht-v${PROTO}-`, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX = 12;
+const PROTO = 5, PRE = `farbschlacht-v${PROTO}-`, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX = 12;
 const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), v => ABC[v % ABC.length]).join('');
 const stock = (o, p) => { p.q = o ? o.q : []; if (p.data.h && typeof p.data.h === 'object') { p.q.push(p.data.h); if (p.q.length > 40) p.q.shift(); } return p; }; // Pakete der Leitung sammeln, bis net.js sie abholt

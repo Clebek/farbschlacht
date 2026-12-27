@@ -80,11 +80,11 @@ public static class Figures
                 p.Add(Half(1), m, At(0, 0.72f, 0) * Scaled(1, -1, 1)).Add(Half(1), m, At(0, 1.5f, -0.62f, -0.95f)).Add(Shape.Cylinder(0.9f, 1.2f, 0.3f, 20), Gray, 0, 0.15f).Add(Shape.Sphere(0.42f, 22, 16), Lamp(new("fffbe8")), 0, 0.95f, 0.1f);
                 Glim(o, "bfeaff", 3, 2.6f, 11); break;
             }
-            case "spring": // Brunnen mit drei Schalen
+            case "spring": // großer Brunnen mit drei Schalen, reicht bis über die Empore
             {
-                var m = Fl(y0 + 0.1f, y0 + 2.9f); v.H = 3.6f;
-                p.Add(Shape.Lathe(new Vector2[] { new(0.01f, 0), new(1.4f, 0), new(1.46f, 0.55f), new(1.3f, 0.62f), new(1.2f, 0.4f), new(0.3f, 0.36f), new(0.22f, 1.2f), new(0.9f, 1.42f), new(0.94f, 1.6f), new(0.2f, 1.55f), new(0.15f, 2.2f), new(0.5f, 2.36f), new(0.52f, 2.5f), new(0.01f, 2.46f) }, 30), m).Add(Shape.Sphere(0.2f, 14, 10), Gray, 0, 2.68f);
-                Glim(o, "ffe2a8", 3.6f, 4, 13); break;
+                const float K = 1.68f; var m = Fl(y0 + 0.2f, y0 + 2.9f * K); v.H = 3.6f * K;
+                p.Add(Shape.Lathe(new Vector2[] { new(0.01f, 0), new(1.4f, 0), new(1.46f, 0.55f), new(1.3f, 0.62f), new(1.2f, 0.4f), new(0.3f, 0.36f), new(0.22f, 1.2f), new(0.9f, 1.42f), new(0.94f, 1.6f), new(0.2f, 1.55f), new(0.15f, 2.2f), new(0.5f, 2.36f), new(0.52f, 2.5f), new(0.01f, 2.46f) }.Select(q => q * K).ToArray(), 40), m).Add(Shape.Sphere(0.2f * K, 18, 12), Gray, 0, 2.68f * K);
+                Glim(o, "ffe2a8", 3.6f * K, 2.4f, 20); break;
             }
             case "bomb": // Farbbombe: runder Kessel mit Lunte
             {

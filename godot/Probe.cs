@@ -32,6 +32,11 @@ public sealed partial class Main
     {
         var p = what.Split('@'); double t = p.Length > 1 ? double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture) : 0; if (p[0] == "menu") return; if (p[0] == "menumusik") { Songs(true); return; } Songs(false); if (state == "menu") Start();
         if (p[0] == "musik") { Songs(true); return; } if (p[0] == "pause") { Pause(true); return; } if (state == "pause") Pause(false); bool map = p[0] == "karte"; if (hud.Map != map) { hud.Map = map; view.Mode = map ? "map" : "play"; view.Snap = !map; }
+        if (p[0].StartsWith("ort:")) // „ort:7:6:3“: eigene Schnecke auf den Boden an dieser Stelle setzen (von der Mitte aus gezählt, Höhe des Bodens), Blick zur Mitte
+        {
+            var o = p[0].Split(':').Skip(1).Select(int.Parse).ToArray(); var W = game.W; var h = game.Human; int f = W.At(o[0] + World.MID, o[1] - 1, o[2] + World.MID, 2); if (f < 0) { GD.Print("Kein Feld: ", what); return; }
+            h.Face = f; for (int i = 0; i < 3; i++) h.P[i] = W.C[f * 3 + i]; h.LastFace = -1; view.Up = Vector3.Up; view.Fwd = new Vector3(-o[0], 0, -o[2]).Normalized(); view.Pitch = 0.3f; view.Snap = true; keys.Clear(); return;
+        }
         double angle = 0; int n = 0; var w = System.Diagnostics.Stopwatch.StartNew(); int steps = 0;
         while (state == "play" && !game.Over && game.T < t) { if (n++ % 25 == 0) angle += Random.Shared.NextDouble() * 1.6 - 0.7; keys.Clear(); keys.Add(Key.W); if (n % 400 > 330) keys.Add(Key.Space); view.Fwd = view.Fwd.Rotated(view.Up, (float)angle * 0.01f).Normalized(); Frame(0.05, 0.05); steps++; }
         if (p[0] == "ende") while (state == "play") { if (!game.Over) { var L = game.W.Goals[0]; L.Amt[game.Human.Team] = game.Need(L); } Frame(0.05, 0.05); if (steps++ > 30000) break; }

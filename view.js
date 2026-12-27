@@ -32,7 +32,7 @@ class View {
     const sun = this.sun = new T.DirectionalLight(0xfff1d8, 2.1); sun.position.set(Sim.MID + 26 * Sim.K, 44 * Sim.K, Sim.MID + 18 * Sim.K); sun.target.position.set(Sim.MID, 5, Sim.MID); s.add(sun, sun.target);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const c = sun.shadow.camera; c.left = c.bottom = -36 * Sim.K; c.right = c.top = 36 * Sim.K; c.near = 5; c.far = 110 * Sim.K; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
     this.makeSky(s); this.makeSea(s); this.makeCity(s, W);
-    this.goals = W.goals.map(g => this.makeGoal(s, g)); this.block = this.goals.map(v => [v.o, v.h]); W.bases.forEach(b => this.makeBase(s, b));
+    this.goals = W.goals.map(g => this.makeGoal(s, g)); this.block = this.goals.map(v => [v.o, v.h, v.g.r ? v.g.r + 0.75 : 1.75]); W.bases.forEach(b => this.makeBase(s, b));
     this.snails = game.snails.map(x => this.makeSnail(s, x));
     this.makeDrops(s); this.makeRain(s); this.makePalms(s, W);
     this.rainAmt = 0; this.mode = 'orbit'; this.orbit = 0.6; this.over = 0; this.still = false; this.applyQuality();
@@ -263,10 +263,10 @@ ${HOLE}
       m.side = T.DoubleSide; this.add(o, half(-1), m, 0, 0.72); const lid = this.add(o, half(1), m, 0, 0.95, -0.35); lid.rotation.x = -0.95; lid.position.set(0, 1.5, -0.62);
       v.pearl = this.add(o, new T.SphereGeometry(0.42, 22, 16), new T.MeshBasicMaterial({ color: 0xfffbe8 }), 0, 0.95, 0.1); this.add(o, new T.CylinderGeometry(0.9, 1.2, 0.3, 20), gray, 0, 0.15);
       const lamp = new T.PointLight(0xbfeaff, 9, 11, 1.4); lamp.position.set(0, 3, 0); o.add(lamp); this.lamps.push(lamp);
-    } else if (g.type === 'spring') { // Brunnen mit drei Schalen
-      const m = v.mat = this.fillMat(g.y + 0.1, g.y + 2.9); v.h = 3.6;
-      this.add(o, L([[0.01, 0], [1.4, 0], [1.46, 0.55], [1.3, 0.62], [1.2, 0.4], [0.3, 0.36], [0.22, 1.2], [0.9, 1.42], [0.94, 1.6], [0.2, 1.55], [0.15, 2.2], [0.5, 2.36], [0.52, 2.5], [0.01, 2.46]], 30), m); this.add(o, new T.SphereGeometry(0.2, 14, 10), gray, 0, 2.68);
-      const lamp = new T.PointLight(0xffe2a8, 14, 13, 1.3); lamp.position.set(0, 3.6, 0); o.add(lamp); this.lamps.push(lamp);
+    } else if (g.type === 'spring') { // großer Brunnen mit drei Schalen, reicht bis über die Empore
+      const k = 1.68, m = v.mat = this.fillMat(g.y + 0.2, g.y + 2.9 * k); v.h = 3.6 * k;
+      this.add(o, L([[0.01, 0], [1.4, 0], [1.46, 0.55], [1.3, 0.62], [1.2, 0.4], [0.3, 0.36], [0.22, 1.2], [0.9, 1.42], [0.94, 1.6], [0.2, 1.55], [0.15, 2.2], [0.5, 2.36], [0.52, 2.5], [0.01, 2.46]].map(p => p.map(c => c * k)), 40), m); this.add(o, new T.SphereGeometry(0.2 * k, 18, 12), gray, 0, 2.68 * k);
+      const lamp = new T.PointLight(0xffe2a8, 18, 20, 1.2); lamp.position.set(0, 3.6 * k, 0); o.add(lamp); this.lamps.push(lamp);
     } else if (g.type === 'bomb') { // Farbbombe: runder Kessel mit Lunte
       const m = v.mat = this.fillMat(0, 1); v.h = 2.5; o.visible = false; const b = v.bomb = new T.Group(); o.add(b);
       this.add(b, new T.SphereGeometry(0.62, 26, 18), m, 0, 0.72, 0, 0.05); this.add(b, new T.CylinderGeometry(0.22, 0.26, 0.2, 16), this.toon('#2b3760'), 0, 1.36); this.add(b, new T.CylinderGeometry(0.035, 0.035, 0.42, 6), this.toon('#c79a5b'), 0.06, 1.62, 0, 0.02).rotation.z = -0.35;
@@ -282,7 +282,7 @@ ${HOLE}
     this.fuse(o, [v.spin, v.boat, v.bomb, v.beam, ...this.flags]); this.shade(o, v.boat || v.bomb ? MOVES : STILL); if (v.spin) this.shade(v.spin, MOVES); return v;
   }
   makeBase(s, b) {
-    const o = new T.Group(); o.position.set(b.x, b.y, b.z); s.add(o); this.block.push([o, 2]); const c = this.toon(COL[b.team]), w = this.toon('#ffffff', { side: T.DoubleSide });
+    const o = new T.Group(); o.position.set(b.x, b.y, b.z); s.add(o); this.block.push([o, 2, 1.75]); const c = this.toon(COL[b.team]), w = this.toon('#ffffff', { side: T.DoubleSide });
     // Farbeimer, der überläuft
     this.add(o, new T.CylinderGeometry(0.85, 0.68, 1.25, 26, 1, true), w, 0, 0.62); this.add(o, new T.CylinderGeometry(0.8, 0.8, 0.1, 24), c, 0, 1.18, 0, 0);
     this.add(o, new T.TorusGeometry(0.85, 0.07, 8, 26), this.toon('#9fb0cc'), 0, 1.25, 0, 0.02).rotation.x = Math.PI / 2;
@@ -396,7 +396,7 @@ ${HOLE}
     for (const v of this.goals) this.goalPose(v, dt, t);
     // Objekte und andere Schnecken ausblenden, die direkt vor der Kamera stehen
     const cp = this.cam.position, hides = (p, h, r) => { if (this.mode !== 'play') return false; for (let i = 0; i < 9; i++) { const k = i * 0.09, x = cp.x + (this.at.x - cp.x) * k - p.x, y = cp.y + (this.at.y - cp.y) * k - p.y, z = cp.z + (this.at.z - cp.z) * k - p.z; if (y > -r && y < h && x * x + z * z < r * r) return true; } return false; };
-    for (const [o, h] of this.block) o.visible = !hides(o.position, h, 1.75); for (const v of this.goals) if (v.bomb && (v.face < 0 || this.film)) v.o.visible = false;
+    for (const [o, h, r] of this.block) o.visible = !hides(o.position, h, r); for (const v of this.goals) if (v.bomb && (v.face < 0 || this.film)) v.o.visible = false;
     for (const v of this.snails) v.root.visible = this.mode !== 'film' && (v.sn === g.human || !hides(v.root.position, 0.7, 0.7));
     this.flags.forEach(f => { const p = f.geometry.attributes.position; if (!p) return; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 3 - t * 5) * 0.12 * p.getX(i)); p.needsUpdate = true; });
     const m = new T.Matrix4(), q0 = new T.Quaternion(); this.drops.forEach((d, i) => { if (d.l > 0) { d.l -= dt; d.v.y -= 9 * dt; d.p.addScaledVector(d.v, dt); } const s = d.l > 0 ? d.s * Math.min(1, d.l * 3) : 0; m.compose(d.p, q0, V(s, s, s)); this.dMesh.setMatrixAt(i, m); }); this.dMesh.instanceMatrix.needsUpdate = true;

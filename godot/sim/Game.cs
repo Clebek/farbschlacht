@@ -180,7 +180,7 @@ public sealed partial class Game
     public double Need(Goal g)
     {
         double k = R.Need * R.TeamSize / 3;
-        return M.Round(k * (g.Type == "bomb" ? Data.BombNeed : g.Team >= 0 ? 40 + 20 * g.Stage : g.Type == "shell" ? g.Owner < 0 ? 34 : 46 : g.Perm ? g.Owner < 0 ? 28 : 42 : g.Type == "amph" ? 52
+        return M.Round(k * (g.Type == "bomb" ? Data.BombNeed : g.Team >= 0 ? 40 + 20 * g.Stage : g.Type == "shell" ? g.Owner < 0 ? 34 : 46 : g.Type == "spring" ? g.Owner < 0 ? 60 : 80 : g.Perm ? g.Owner < 0 ? 28 : 42 : g.Type == "amph" ? 52
             : g.Type == "light" ? Over || Phase?.Id == "final" ? Data.Head(Score.Max()) + Data.Rest : 120 : 55));
     }
     public double Accepts(Goal g, int t)
@@ -537,11 +537,11 @@ public sealed partial class Game
         }
         int gi = W.PadOf[s.Face]; if (gi < 0) return;
         var g = W.Goals[gi]; double room = Accepts(g, s.Team); if (room <= 0) return; int t = s.Team;
-        if (Heat) { double q = Math.Min(s.Tank, 18 * dt); s.Tank -= q; s.Giving = 1; Hot[t] += q; if (Hot[t] >= 10) { Hot[t] -= 10; AddScore(t, 4, "Lieferung", Pos(g)); } return; }
+        if (Heat) { double q = Math.Min(s.Tank, 18 * dt); s.Tank -= q; s.Giving = 1; Hot[t] += q; double per = 10 * R.Need; if (Hot[t] >= per) { Hot[t] -= per; AddScore(t, 4, "Lieferung", Pos(g)); } return; }
         double v = Math.Min(Math.Min(s.Tank, 18 * dt), room); s.Tank -= v; g.Amt[t] += v; s.Giving = 1;
         double need = Need(g); bool full = g.Amt[t] >= need - 0.01; string id = Phase.Id; var done = new Ev { Type = "done", G = g };
         if (g.Type == "bomb") { if (Accepts(g, t) < 0.01) { StBomb++; StartBurst(g.At(g.X, g.Y, g.Z), t, Data.BombR, 2, true); SetBomb(g, -1); } }
-        else if (g.Perm && full) { g.Owner = t; g.Empty(); AddScore(t, g.Team >= 0 ? (g.Far ? 45 : 30) + 10 * g.Stage : g.Type == "shell" ? 40 : g.Type == "spring" ? 30 : 25, g.Name, Pos(g)); g.Stage++; StartBurst(g, t, 4, 2); Emit(done); }
+        else if (g.Perm && full) { g.Owner = t; g.Empty(); AddScore(t, g.Team >= 0 ? (g.Far ? 45 : 30) + 10 * g.Stage : g.Type == "shell" ? 40 : g.Type == "spring" ? 60 : 25, g.Name, Pos(g)); g.Stage++; StartBurst(g, t, g.Type == "spring" ? 7 : 4, 2); Emit(done); }
         else if (id == "final" && full) { g.Owner = t; Emit(done); }
         else if (g.Type == "boat" && full) { g.Owner = t; g.Done = true; AddScore(t, 45, "Boot", Pos(g)); StartBurst(g, t, 3, 2); Emit(done); if (AllDone("boat")) Left = Math.Min(Left, Data.Warn); }
         else if (id == "mix" && g.Type == "amph" && !g.Done && g.Pair.All(k => g.Amt[k] >= need - 0.01)) { g.Done = true; foreach (int k in g.Pair) AddScore(k, 40, g.Name, Pos(g)); Emit(done); if (AllDone("amph")) Left = Math.Min(Left, 4); }
