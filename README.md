@@ -1,6 +1,6 @@
 # Farbschlacht
 
-Cartoon-Schnecken malen eine griechische Inselstadt an, allein oder gemeinsam im Browser (PC, Tastatur und Maus).
+Cartoon-Schnecken malen eine griechische Inselstadt an, allein oder gemeinsam im Browser: am PC mit Tastatur und Maus, auf Handy und Tablet mit den Fingern.
 
 ## Gemeinsam spielen
 1. Name eintragen und **Raum öffnen**.
@@ -8,6 +8,9 @@ Cartoon-Schnecken malen eine griechische Inselstadt an, allein oder gemeinsam im
 3. Alle wählen Team und Schnecke, eine Person drückt **Partie starten**. Freie Schnecken spielt der Computer.
 
 Wer später kommt, kann einsteigen. Wer geht, wird vom Computer ersetzt.
+
+## Auf dem Handy
+Dieselbe Adresse öffnen und das Handy quer halten. Linker Daumen kriecht, rechts wischen dreht die Kamera, zwei Finger ändern den Abstand. **Farbe** halten gibt Farbe ab, **Dick** schaltet die dicke Spur um, oben rechts sitzen **Karte**, **Zurück** und **Hilfe**. Handys starten mit der Grafikstufe Sparsam. Bilder pro Sekunde zeigt „Messanzeige“ in der Pause.
 
 ## Einführungskampagne
 
@@ -69,6 +72,7 @@ Die Browser-Fassung ist eine reine Webseite ohne Build-Schritt. Lokal starten: `
 | `server/` | Kleiner Vermittlungsserver für Cloudflare Workers |
 | `view.js` | 3D-Darstellung mit Three.js |
 | `main.js` | Eingabe, Menü, Anzeige, Spielschleife |
+| `touch.js` | Steuerung mit den Fingern: Joystick, Kamera, Knöpfe und passende Hinweistexte |
 | `music.js` | Musik abspielen und auswählen |
 | `musik/` | Noten und Instrumente der Musikstücke |
 | `vendor/` | Three.js, PeerJS und Schriften mit Lizenzen |

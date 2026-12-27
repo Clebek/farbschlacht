@@ -2,7 +2,7 @@
 {
 const $ = i => document.getElementById(i), { Game, RULES, ROLES, TEAMS, MIX, ALL } = Sim, el = (c, h = '') => { const d = document.createElement('div'); d.className = c; d.innerHTML = h; return d; };
 let view, game, film = null, match = null, link = null, state = 'menu', acc = 0, last = 0, mute = false, map = false;
-const keys = new Set();
+const keys = new Set(); let touch = Touch.first, pad = null; // touch: gespielt wird mit den Fingern, die Knöpfe sind sichtbar
 let camp = null; // laufendes Level der Kampagne: { L, role }
 
 // ---------- Einstellungen ----------
@@ -12,6 +12,7 @@ const SL = [
 const DEF = { name: ['Mira', 'Theo', 'Nikos', 'Lola', 'Pelle', 'Juno'][Math.random() * 6 | 0], team: 3, role: 'all', teamSize: 3, tank: 40, speed: 5, enemySpeed: 0.95, time: 1, need: 1, gfx: 'auto', song: 'mix', vol: 50, o1: 3, o2: 6, o3: 9 };
 let set = { ...DEF, map: 'insel' }; try { const old = JSON.parse(localStorage.getItem('farbschlacht2') || '{}'); set = { ...set, ...(old.name ? { name: old.name } : {}), ...JSON.parse(localStorage.getItem('farbschlacht3') || '{}') }; } catch (e) {}
 if (!Karten.own(set.map)) set.map = 'insel';
+if (touch && !set.phone) { set.phone = 1; set.gfx = 'sparsam'; } // Handys fangen mit der schlichten Stadt an, umstellen geht jederzeit
 const save = () => { try { localStorage.setItem('farbschlacht3', JSON.stringify(set)); } catch (e) {} };
 function drawMenu() {
   $('teams').innerHTML = TEAMS.map((t, i) => `<button data-t="${i}" style="--t:var(--${t.key})" aria-pressed="${set.team === i}">${t.name}</button>`).join('');
@@ -26,7 +27,7 @@ $('maps').onclick = e => { const b = e.target.closest('button'); if (!b || b.dat
 $('teams').onclick = e => { const b = e.target.closest('button'); if (b) { set.team = +b.dataset.t; save(); drawMenu(); } };
 $('roles').onclick = e => { const b = e.target.closest('button'); if (b) { set.role = b.dataset.r; save(); drawMenu(); } };
 $('sliders').oninput = e => { set[e.target.id.slice(2)] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; $('overTxt').textContent = `${set.o1}, ${set.o2} oder ${set.o3}`; save(); };
-$('reset').onclick = () => { set = { ...DEF, name: set.name, team: set.team, role: set.role, gfx: set.gfx, song: set.song, vol: set.vol, map: set.map }; save(); drawMenu(); };
+$('reset').onclick = () => { set = { ...DEF, name: set.name, team: set.team, role: set.role, gfx: set.gfx, phone: set.phone, song: set.song, vol: set.vol, map: set.map }; save(); drawMenu(); };
 
 // ---------- Ton ----------
 let ac; const snd = (f, d = 0.12, v = 0.12, type = 'sine', to = f, delay = 0) => {
@@ -54,7 +55,9 @@ for (const t of ['pointerdown', 'keydown']) addEventListener(t, audio, { capture
 // ---------- Start, Pause, Ende ----------
 const demoGame = () => new Game({ seed: 7, run: Date.now() % 1e6, team: -1, rules: rules() });
 const rules = () => ({ teamSize: set.teamSize, tank: set.tank, speed: set.speed, enemySpeed: set.enemySpeed, time: set.time, need: set.need, over: [0, set.o1, set.o2, set.o3], map: set.map });
-const lock = () => { try { const p = $('c').requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} };
+const lock = () => { if (touch) return wide(); try { const p = $('c').requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} };
+// Handy: ganzer Bildschirm und Querformat. iPhones erlauben das Webseiten nicht, dort bleibt es bei der Bitte, das Handy zu drehen
+async function wide() { try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) {} }
 const shared = () => !!link && link.peers().size > 0;
 function newMatch() { match = new Net.Match(link || Net.solo(), set); match.on.seat = (s, name) => { if (!view || view.game !== match.game) return; if (!name) view.redo(s); if (s === game.human) { view.snap = true; $('hud').style.setProperty('--t', COL[s.team]); } if (state !== 'menu') buildHud(); }; }
 function start() {
@@ -65,10 +68,10 @@ function begin() {
   resumeAfter = false; jukeBox.hidden = true;
   reel = null; boomT = -99; $('reel').hidden = $('winner').hidden = true;
   skip.add(match.g); view.mode = 'play'; view.snap = true; view.up.set(0, 1, 0); view.fwd.set(...game.human.h); if (Math.abs(view.fwd.y) > 0.9) view.fwd.set(1, 0, 0); view.pitch = 0.5; map = false; state = 'play'; tut = 0; tutT = 0; hintT = 0; hadLock = false;
-  $('menu').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = true; $('hud').hidden = false; $('hud').style.setProperty('--t', COL[game.human.team]); $('toasts').innerHTML = ''; $('net').hidden = !link; $('hud').classList.toggle('solo', !!camp); $('hud').classList.remove('warn'); $('alarm').hidden = true; $('event').classList.remove('slim'); hintTxt = null; buildHud(); canvasFocus();
+  $('menu').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = true; $('hud').hidden = false; $('hud').style.setProperty('--t', COL[game.human.team]); $('toasts').innerHTML = ''; $('net').hidden = !link; $('hud').classList.toggle('solo', !!camp); $('hud').classList.remove('warn'); $('alarm').hidden = true; $('event').classList.remove('slim'); hintTxt = null; pad.clear(true); buildHud(); canvasFocus();
 }
 const canvasFocus = () => { if (document.activeElement) document.activeElement.blur(); };
-function pause(on) { if (on && state === 'play') { state = 'pause'; $('pauseH').textContent = shared() ? 'Menü' : 'Pause'; $('pauseTxt').hidden = !shared(); $('redo').hidden = !camp; $('quit').textContent = camp ? 'Zur Levelauswahl' : shared() ? 'Partie verlassen' : 'Partie beenden'; $('pause').hidden = false; keys.clear(); mouse = false; if (document.pointerLockElement) document.exitPointerLock(); } else if (!on && state === 'pause') { state = 'play'; $('pause').hidden = true; canvasFocus(); lock(); } }
+function pause(on) { if (on && state === 'play') { state = 'pause'; $('pauseH').textContent = shared() ? 'Menü' : 'Pause'; $('pauseTxt').hidden = !shared(); $('redo').hidden = !camp; $('quit').textContent = camp ? 'Zur Levelauswahl' : shared() ? 'Partie verlassen' : 'Partie beenden'; $('pause').hidden = false; keys.clear(); pad.clear(); mouse = false; if (document.pointerLockElement) document.exitPointerLock(); } else if (!on && state === 'pause') { state = 'play'; $('pause').hidden = true; canvasFocus(); lock(); } }
 function menu() { if (match && match.game) match.leave(); if (!link) match = null; camp = null; $('camp').hidden = $('campEnd').hidden = true; state = 'menu'; if (document.pointerLockElement) document.exitPointerLock(); $('menu').hidden = false; $('hud').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = $('reel').hidden = $('winner').hidden = true; reel = null; film = null; game = demoGame(); view.load(game); drawMenu(); campNote(); lobbyT = 0; }
 $('start').onclick = start; $('again').onclick = menu; $('resume').onclick = () => pause(false); $('cancel').onclick = menu; $('quit').onclick = () => { const c = camp; menu(); if (c) openCamp(pickL); };
 
@@ -100,7 +103,7 @@ function levelDone() {
   $('ceNote').textContent = last ? 'Du kennst jetzt alles, was du für die große Partie brauchst.' : best < v ? `Dein bester Wert: ${show(best)}.` : ''; $('ceNext').textContent = last ? 'Zum Hauptmenü' : 'Nächstes Level'; $('campEnd').hidden = false; $('ceNext').focus(); tune([0, 4, 7, 12, 16], 0.09);
 }
 $('ceNext').onclick = () => { if (pickL === LEVELS.length - 1) menu(); else level(pickL + 1); }; $('ceAgain').onclick = $('redo').onclick = () => level(pickL); $('ceList').onclick = () => { menu(); openCamp(pickL); };
-const kbd = t => t.replace(/\[(.+?)\]/g, OPEN + '$1' + SHUT);
+const kbd = t => t.replace(/\[(.+?)\]/g, OPEN + '$1' + SHUT), say4 = t => touch ? Touch.words(t) : t;
 function campHud(G, h, f) {
   const L = camp.L, k = L.star[0], v = k === 'ink' ? G.ink : G.time, wet = G.phase.kind === 'rain', base = G.W.base[h.face] === h.team; $('event').classList.toggle('slim', G.time > 12 || !$('alarm').hidden);
   $('event').style.setProperty('--k', wet ? KIND.rain[1] : KIND.calm[1]); $('evKind').textContent = wet ? 'Regen' : 'Level ' + (pickL + 1); $('evTitle').textContent = L.title; $('evText').textContent = L.text; $('evTime').textContent = L.rain ? Math.max(0, Math.ceil(G.left)) : ''; $('evTime').classList.remove('hot'); $('evBar').hidden = true;
@@ -151,33 +154,41 @@ $('skip').onclick = () => results(); $('replay').onclick = roll;
 
 // ---------- Eingabe ----------
 let mouse = false, drag = false;
+const act = {
+  help() { const h = game.human; if (camp) return; if (game.W.base[h.face] === h.team) toast('An der Basis brauchst du keine Hilfe.', '#24304f'); else if (h.tank >= 6 && h.lk) toast('Du kommst noch allein zurück.', '#24304f'); else match.help(); },
+  port() { const h = game.human; if (h.port > 0 || game.W.base[h.face] !== h.team) match.port(); },
+  map() { const h = game.human; map = !map; view.mode = map ? 'map' : 'play'; view.snap = !map; if (map) view.orbit = Math.atan2(h.p[2] - Sim.MID, h.p[0] - Sim.MID); },
+  pause() { pause(true); }
+};
+const zoom = d => { view.dist = Math.max(4, Math.min(12, d)); };
+pad = new Touch.Pad($('touch'), { look(dx, dy) { if (state === 'play' && !map) view.look(dx * 0.0075, dy * 0.0055); }, zoom(k) { if (state === 'play') zoom(view.dist * k); }, press(k) { if (state === 'play') act[k](); } });
+// Laptops mit Touchscreen: Die Anzeige folgt dem, was gerade benutzt wird
+function useTouch(on) { if (on !== touch) { touch = on; hintTxt = null; pad.clear(); } document.body.classList.toggle('touch', touch); if (view) view.setTouch(touch); }
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch') useTouch(true); else if (e.pointerType === 'mouse') useTouch(false); }, { capture: true });
 const GAMEKEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE', 'KeyQ', 'KeyR', 'KeyM', 'Tab'];
 addEventListener('keydown', e => {
   if (!jukeBox.hidden && !e.repeat && (e.code === 'Escape' || e.code === 'KeyJ')) return music(false);
   if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
   if (e.code === 'KeyJ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) return music(true);
   if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { mute = juke.mute = !mute; juke.level(); drawMusic(); toast(mute ? 'Ton aus' : 'Ton an', '#24304f'); }
-  if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { box.hidden = !box.hidden; log.ms = []; log.js = []; log.at = 300; box.textContent = 'Misst …'; }
+  if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) measure();
   if (e.code === 'Escape' && !$('camp').hidden) { $('camp').hidden = true; return; }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'play') return pause(true); if (state === 'pause') return pause(false); }
   if (state !== 'play' || e.ctrlKey || e.metaKey || e.altKey) return; if (GAMEKEYS.includes(e.code)) e.preventDefault(); keys.add(e.code); if (e.repeat) return;
-  const h = game.human;
-  if (e.code === 'KeyQ' && !camp) { if (game.W.base[h.face] === h.team) toast('An der Basis brauchst du keine Hilfe.', '#24304f'); else if (h.tank >= 6 && h.lk) toast('Du kommst noch allein zurück.', '#24304f'); else match.help(); }
-  if (e.code === 'KeyR') { if (h.port > 0 || game.W.base[h.face] !== h.team) match.port(); }
-  if (e.code === 'KeyM' || e.code === 'Tab') { map = !map; view.mode = map ? 'map' : 'play'; view.snap = !map; if (map) view.orbit = Math.atan2(h.p[2] - Sim.MID, h.p[0] - Sim.MID); }
+  if (e.code === 'KeyQ') act.help(); if (e.code === 'KeyR') act.port(); if (e.code === 'KeyM' || e.code === 'Tab') act.map();
 });
-addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); mouse = false; if (!shared()) pause(true); });
-const cv = $('c'); cv.addEventListener('mousedown', e => { if (state !== 'play') return; if (!document.pointerLockElement) { lock(); drag = true; } else if (e.button === 0) mouse = true; });
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); mouse = false; if (!shared() && !touch) pause(true); });
+const cv = $('c'); cv.addEventListener('mousedown', e => { if (state !== 'play' || touch) return; if (!document.pointerLockElement) { lock(); drag = true; } else if (e.button === 0) mouse = true; });
 addEventListener('mouseup', () => { mouse = drag = false; });
 addEventListener('mousemove', e => { if (state === 'play' && !map && (document.pointerLockElement || drag)) view.look(Math.max(-90, Math.min(90, e.movementX)) * 0.0026, Math.max(-90, Math.min(90, e.movementY)) * 0.0022); });
-addEventListener('wheel', e => { if (state === 'play') view.dist = Math.max(4, Math.min(12, view.dist + Math.sign(e.deltaY) * 0.7)); }, { passive: true });
+addEventListener('wheel', e => { if (state === 'play') zoom(view.dist + Math.sign(e.deltaY) * 0.7); }, { passive: true });
 let hadLock = false; document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) hadLock = true; else if (hadLock) { hadLock = false; if (state === 'play') pause(true); } });
 addEventListener('resize', () => view && view.size()); document.addEventListener('visibilitychange', () => { if (match) match.hide(document.hidden); if (ac) document.hidden ? ac.suspend() : ac.resume(); if (document.hidden) pause(true); });
 addEventListener('pagehide', () => { if (link) { if (match && match.game) match.leave(); link.close(); } });
 const K = (...c) => c.some(k => keys.has(k));
 function input() {
-  const h = game.human; if (state !== 'play') { h.wish = null; h.act = h.thick = false; return; } h.wish = map ? null : view.wish((K('KeyW', 'ArrowUp') ? 1 : 0) - (K('KeyS', 'ArrowDown') ? 1 : 0), (K('KeyD', 'ArrowRight') ? 1 : 0) - (K('KeyA', 'ArrowLeft') ? 1 : 0));
-  h.thick = K('ShiftLeft', 'ShiftRight'); h.act = K('Space', 'KeyE') || mouse;
+  const h = game.human; if (state !== 'play') { h.wish = null; h.act = h.thick = false; return; } h.wish = map ? null : pad.x || pad.y ? view.wish(pad.y, pad.x) : view.wish((K('KeyW', 'ArrowUp') ? 1 : 0) - (K('KeyS', 'ArrowDown') ? 1 : 0), (K('KeyD', 'ArrowRight') ? 1 : 0) - (K('KeyA', 'ArrowLeft') ? 1 : 0));
+  h.thick = K('ShiftLeft', 'ShiftRight') || pad.thick; h.act = K('Space', 'KeyE') || mouse || pad.held.has('act');
 }
 
 // ---------- Anzeige ----------
@@ -240,7 +251,8 @@ function hud(dt) {
   if ((hudT -= dt) > 0) return; hudT = 0.12;
   document.querySelector('.jar').classList.toggle('low', f < 0.12); const con = h.lk, base = W.base[h.face] === h.team;
   $('tankLine').textContent = base ? (f < 1 ? 'Tankt auf …' : 'Voll') : con ? 'Weg zur Basis frei' : 'Von der Basis abgeschnitten'; $('tankLine').classList.toggle('cut', !con && !base);
-  const x = hint(); if (x !== hintTxt) { hintTxt = x; $('hint').innerHTML = x; }
+  const x = say4(hint()); if (x !== hintTxt) { hintTxt = x; $('hint').innerHTML = x; }
+  if (touch) { const g = W.goals[W.padOf[h.face]]; $('give').classList.toggle('lit', h.tank > 0.5 && (!!(g && G.accepts(g, h.team) > 0) || G.snails.some(s => s.team === h.team && s !== h && s.distress && G.near(s, h, 2.4)))); $('hud').classList.toggle('map', map); $('event').classList.toggle('told', !camp && G.dur - G.left > 9); }
   alarm(G, h); if (camp) return campHud(G, h, f);
   const [kn, kc] = KIND[p.kind]; $('event').style.setProperty('--k', kc); $('evKind').textContent = kn; $('evTitle').textContent = p.title; $('evText').textContent = p.text; const fin = p.id === 'final'; $('evTime').textContent = fin ? '' : Math.max(0, Math.ceil(G.left)); $('evTime').classList.toggle('hot', !fin && G.left < 10 && p.kind !== 'rain'); $('evBar').hidden = fin; $('evBar').firstChild.style.width = Math.max(0, G.left / G.dur) * 100 + '%';
   const ty = { mix: 'amph', flip: 'amph', light: 'light', final: 'light', boats: 'boat' }[p.id];
@@ -307,6 +319,8 @@ function frame(dt, raw = dt) {
 function loop(t) { const raw = t - last || 16, dt = Math.min(0.05, raw / 1000); last = t; if (!window.__stop) { if (raw < 400) view.tuneSpeed(raw); const a = performance.now(); frame(dt, Math.min(0.1, raw / 1000)); if (raw < 400) meter(raw, performance.now() - a); } requestAnimationFrame(loop); }
 // ---------- Messanzeige (Taste F) ----------
 const box = $('meter'), log = { ms: [], js: [], at: 0 };
+function measure() { box.hidden = !box.hidden; log.ms = []; log.js = []; log.at = 300; box.textContent = 'Misst …'; }
+$('gauge').onclick = () => { measure(); pause(false); };
 function meter(raw, js) {
   if (box.hidden) return; log.ms.push(raw); log.js.push(js); if (log.ms.length > 300) { log.ms.shift(); log.js.shift(); } if ((log.at -= raw) > 0) return; log.at = 500;
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length, n = (v, d = 1) => v.toFixed(d).replace('.', ','), top = a => a.slice().sort((x, y) => y - x)[Math.floor(a.length / 100)], i = view.r.info.render, c = view.r.domElement;
@@ -318,7 +332,7 @@ document.querySelectorAll('.gfx').forEach(d => { d.onclick = e => { const b = e.
 drawMenu(); drawGfx(); drawMusic();
 try {
   if (!window.THREE) throw new Error('Die 3D-Bibliothek konnte nicht geladen werden. Bitte lade die Seite neu.');
-  view = new View($('c'), set.gfx === 'sparsam'); drawGfx(); view.setQuality(set.gfx); $('soft').hidden = !view.soft; if (view.soft) $('soft').textContent = 'Dein Browser zeichnet das Spiel gerade ohne Grafikkarte, deshalb ruckelt es. Schalte in den Browser-Einstellungen unter „System“ die Grafik- oder Hardwarebeschleunigung ein und starte den Browser neu.'; menu(); $('start').disabled = false; startLabel(); requestAnimationFrame(loop); const c = Raum.cleanCode(location.hash); if (c.length === 5) room(c, true);
+  view = new View($('c'), set.gfx === 'sparsam'); useTouch(touch); drawGfx(); view.setQuality(set.gfx); $('soft').hidden = !view.soft; if (view.soft) $('soft').textContent = 'Dein Browser zeichnet das Spiel gerade ohne Grafikkarte, deshalb ruckelt es. Schalte in den Browser-Einstellungen unter „System“ die Grafik- oder Hardwarebeschleunigung ein und starte den Browser neu.'; menu(); $('start').disabled = false; startLabel(); requestAnimationFrame(loop); const c = Raum.cleanCode(location.hash); if (c.length === 5) room(c, true);
 } catch (e) { console.error(e); $('start').textContent = 'Geht gerade nicht'; $('err').textContent = window.THREE ? 'Dein Browser konnte die 3D-Grafik nicht starten. Aktiviere die Hardwarebeschleunigung oder probiere Chrome, Edge oder Firefox am PC.' : e.message; }
-window.__fs = { juke, get game() { return game; }, get view() { return view; }, get match() { return match; }, get link() { return link; }, get state() { return state; }, frame, start, keys, level, openCamp };
+window.__fs = { juke, get game() { return game; }, get view() { return view; }, get match() { return match; }, get link() { return link; }, get state() { return state; }, frame, start, keys, pad, level, openCamp };
 }

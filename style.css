@@ -114,3 +114,56 @@ input:not([type=range]){font:800 16px Nunito,sans-serif;color:var(--ink);backgro
 #hud:not(.solo) .solo,#hud.solo .multi,#hud.solo #scores,#hud.solo #mates{display:none}#hud.solo #toasts{top:16px}#hud.solo #evGoals span{font-weight:800;font-size:15px;background:var(--soft);border-radius:8px;padding:2px 10px}#hud.solo #evGoals span.off{color:#7a869f}
 .mk.pot>div{border-color:var(--ink);background:var(--gelb)}
 @media(max-width:760px){#levels{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Handy: body.touch schaltet die Knöpfe ein, die Größen richten sich nach dem Bildschirm */
+body:not(.touch) :is(#touch,.tap),body.touch .pc,body.touch #keys,#turn{display:none}
+body.touch{--l:max(12px,env(safe-area-inset-left));--r:max(12px,env(safe-area-inset-right));--o:max(8px,env(safe-area-inset-top));--u:max(12px,env(safe-area-inset-bottom));-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body.touch button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.touch :is(#hud,#c){touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#touch,#touch .left,#touch .right{position:absolute;inset:0}#touch{pointer-events:auto}#touch .left{right:55%}#touch .right{left:45%}
+#touch button{position:absolute;padding:0;touch-action:none;background:#ffffffd9;font-size:14px}#touch button.down{background:var(--gelb)}#touch button.lit{background:var(--t);box-shadow:0 0 0 4px #fff}
+.stick{position:absolute;left:calc(var(--l) + 78px);top:calc(100% - var(--u) - 72px);width:124px;height:124px;margin:-62px;border-radius:50%;border:3px solid #ffffffb0;background:#1d2a4d30;pointer-events:none;opacity:.75}.stick.on{opacity:1}
+.stick i{position:absolute;inset:32px;border-radius:50%;background:#ffffffd9;border:3px solid var(--ink)}
+#touch #give{right:var(--r);bottom:var(--u);width:92px;height:92px;border-radius:50%;font:400 20px var(--big)}#touch .bThick{right:calc(var(--r) + 104px);bottom:var(--u);width:64px;height:64px;border-radius:50%}
+#touch .bPause{left:var(--l);top:var(--o);width:44px;height:44px}.bPause::before{content:"";display:block;width:14px;height:16px;margin:auto;border:solid var(--ink);border-width:0 5px}
+.tools{position:absolute;right:var(--r);top:var(--o);display:flex;gap:6px}#touch .tools button{position:static;min-width:56px;height:44px;padding:0 6px}
+#hud.map :is(.left,.right,.stick,#give,.bThick){visibility:hidden}
+.touch #hud>:not(#touch){pointer-events:none}
+.touch #scores{left:calc(var(--l) + 52px);top:var(--o);grid-template-columns:repeat(2,1fr);gap:3px}.touch .sc{min-width:0;border-width:2px;border-radius:9px;padding:0 7px;gap:6px;font-size:14px}.touch .sc small{font-size:11.5px}.touch .sc.me{box-shadow:0 0 0 2px #fff}
+.touch #mates{display:none}
+.touch #event{top:var(--o);left:calc(var(--l) + 222px);right:calc(var(--r) + 196px);width:auto;max-width:440px;margin:auto;transform:none;border-radius:13px;padding:4px 10px 6px}.touch #event h2{font-size:16px}.touch #evKind{font-size:12px;padding:1px 7px}.touch #evTime{font-size:18px}.touch #event p{display:block;margin:2px 0 4px;font-size:13px;line-height:1.25}.touch #event:is(.told,.slim) p{display:none}
+.touch #event .row{gap:7px}.touch #evBar{height:5px}.touch #evGoals{margin-top:4px;gap:6px}.touch .eg{font-size:11px}.touch .eg div{height:7px;border-width:1px;margin-top:1px}.touch .eg div+div{margin-top:1px}
+.touch #alarm{margin-top:4px;padding:3px 9px 4px;font-size:12.5px;line-height:1.2}.touch #alarm b{font-size:16px}
+.touch #hud.solo #event{left:calc(var(--l) + 56px);right:calc(var(--r) + 134px)}.touch #hud.solo #evGoals span{font-size:12px;padding:1px 7px}
+.touch #tank{left:var(--l);top:calc(var(--o) + 58px);bottom:auto;flex-direction:column;align-items:flex-start;gap:4px}.touch .jar{width:42px;height:74px;border-width:3px;border-radius:9px 9px 18px 18px}.touch .jar b{font-size:17px;bottom:5px}.touch #tankName{display:none!important}.touch #tank #tankLine{margin:0;font-size:12px;padding:1px 7px}
+.touch #net{left:calc(var(--l) + 48px);top:calc(var(--o) + 82px);bottom:auto;font-size:11.5px;border-width:2px;border-radius:8px;padding:0 6px}
+.touch #hint{left:calc(var(--l) + 158px);right:calc(var(--r) + 182px);bottom:var(--u);width:max-content;max-width:calc(100% - var(--l) - var(--r) - 340px);margin:auto;transform:none;font-size:14px;line-height:1.3;padding:6px 12px;border-radius:11px}.touch #hint kbd{font-size:12px;padding:2px 5px;border-bottom-width:3px}
+.touch #toasts,.touch #hud.solo #toasts{left:auto;right:var(--r);top:calc(var(--o) + 52px);max-width:210px;justify-items:end}.touch .to{font-size:12.5px;padding:2px 9px;border-left-width:7px}.touch .to:nth-child(n+3){display:none}
+.touch .mk{font-size:12px}.touch .mk>div{border-width:2px;border-radius:8px;padding:0 6px}.touch .pt{font-size:20px}
+.touch #meter{right:auto;left:calc(var(--l) + 150px);top:calc(var(--o) + 90px);font-size:11px;padding:5px 9px}
+.touch #menu{padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);-webkit-overflow-scrolling:touch}
+.touch .sheet{padding:var(--o) var(--r) var(--u) var(--l)}.touch .sheet>div{max-height:100%;overflow:auto;overscroll-behavior:contain}
+.touch .gfx{grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}
+@media(max-width:900px),(max-height:500px){
+  .touch .sheet>div,.touch #camp>div{padding:14px 18px;gap:9px;border-radius:18px;width:100%;max-width:640px}.touch .sheet h2{font-size:24px}.touch .big{font-size:19px;min-height:50px}
+  .touch #menu{display:block}.touch .intro{width:100%;min-height:0;gap:14px}.touch .how{margin:16px;width:auto}.touch #menu h1{font-size:40px}.touch .intro>*{order:1}.touch .intro>:is(h1,.lead,#soft,#campBtn,#start,#err){order:0}.touch #start{position:static;align-self:stretch}
+  .touch #end{padding:10px 18px 12px;bottom:var(--u)}.touch #end h2{font-size:22px;margin-bottom:4px}.touch #end p{margin:4px 0 8px;font-size:13px}.touch .er{margin:3px 0;font-size:14px}.touch .er div{height:24px}.touch .er em{line-height:18px}
+  .touch #ceStars i{font-size:44px}.touch #ceStars div{width:auto;flex:1;font-size:13.5px}
+}
+/* Quer: Levelliste links, Beschreibung mit Startknopf bleibt rechts stehen */
+@media(orientation:landscape) and (max-height:500px){
+  .touch #camp>div{max-width:940px;height:100%;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,300px);overflow:hidden;gap:8px 16px}.touch #camp .top{grid-column:1/-1}.touch #levels,.touch #brief{overflow:auto;overscroll-behavior:contain}
+  .touch #levels{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-content:start;grid-auto-rows:max-content;padding:4px}.touch #levels button{height:auto}.touch #levels button{padding:4px 8px;gap:0 8px}.touch #levels i{font-size:24px;width:20px}.touch #levels b{font-size:15px}.touch #levels small{font-size:12px}
+  .touch #brief{display:flex;flex-direction:column;align-items:stretch;border:0;padding:0;gap:8px;font-size:14px;line-height:1.35}.touch #brief h2{font-size:20px}.touch #brief ul{font-size:13.5px;margin-top:5px}.touch #brief .pick{grid-template-columns:1fr 1fr;order:1}.touch #brief .pick button{padding:4px 8px;font-size:14px}.touch #go{order:2;position:sticky;bottom:4px;flex:none}
+  .touch #ceStars{gap:10px}.touch #campEnd>div,.touch #pause>div{gap:7px}.touch #campEnd>div{grid-template-columns:repeat(3,1fr)}.touch #campEnd :is(h2,#ceStars,p){grid-column:1/-1}.touch #campEnd p:empty{display:none}.touch #campEnd .big{font-size:16px;padding:6px 10px}
+  .touch #pause>div{grid-template-columns:repeat(2,minmax(0,1fr))}.touch #pause :is(h2,p,.gfx,.big){grid-column:1/-1}.touch #pause .gfx{grid-template-columns:repeat(5,minmax(0,1fr));margin:0}
+}
+/* Hochkant geht auch, ist aber enger */
+@media(orientation:portrait) and (max-width:700px){
+  .touch #hud:not([hidden])~#turn{display:block;position:fixed;left:50%;bottom:calc(var(--u) + 184px);translate:-50%;background:#fff;border:2px solid var(--ink);border-radius:11px;padding:4px 12px;font-size:13px;font-weight:800;width:max-content;max-width:90vw;pointer-events:none;animation:gone .4s 6s forwards}@keyframes gone{to{opacity:0;visibility:hidden}}
+  .touch #event,.touch #hud.solo #event{left:var(--l);right:var(--r);top:calc(var(--o) + 56px)}.touch #tank{top:calc(var(--o) + 176px)}.touch #net{top:calc(var(--o) + 202px)}.touch #toasts,.touch #hud.solo #toasts{top:calc(var(--o) + 176px)}
+  .touch #hint{left:var(--l);right:var(--r);max-width:calc(100% - var(--l) - var(--r));bottom:calc(var(--u) + 128px)}.touch #meter{top:calc(var(--o) + 200px)}
+  .touch #campSum,.touch #levels small{display:none}.touch #campH{font-size:18px}.touch #levels{gap:7px}.touch #levels button{padding:4px 8px;gap:0 8px}.touch #levels i{font-size:22px;width:18px}.touch #levels b{font-size:15px}
+  .touch #brief{grid-template-columns:1fr;position:sticky;bottom:-14px;background:#fff;padding-bottom:12px}.touch #brief .pick{grid-template-columns:1fr 1fr}
+}
+@media(orientation:landscape) and (max-width:760px){.touch #levels{grid-template-columns:1fr}.touch #camp>div{grid-template-columns:minmax(0,1fr) minmax(0,290px)}.touch #event h2,.touch #event.slim h2{font-size:14px}.touch #event.slim #evGoals{display:none}.touch #event p{font-size:12px}}

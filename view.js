@@ -21,7 +21,11 @@ class View {
     this.up = V(0, 1, 0); this.fwd = V(1, 0, 0); this.pitch = 0.5; this.dist = 7; this.at = V(0, 0, 0); this.time = 0; this.shake = 0;
     this.size();
   }
-  size() { this.r.setPixelRatio(Math.min(devicePixelRatio || 1, this.level()[0])); const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  size() { this.r.setPixelRatio(this.ratio()); const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 76 : 58; this.cam.updateProjectionMatrix(); }
+
+  // Handys rechnen in wenigen, großen Pixeln: 844 x 390 statt 1920 x 1080. Dieselbe Stufe braucht dort mehr Punkte je Pixel, sonst wird das Bild grob
+  ratio() { const k = this.touch ? Math.min(2, Math.max(1, 1200 / Math.min(innerWidth, innerHeight))) : 1; return Math.min(devicePixelRatio || 1, this.level()[0] * k); }
+  setTouch(on) { if (!!this.touch === on) return; this.touch = on; this.size(); }
 
   // ---------- Aufbau einer Partie ----------
   load(game) {
@@ -389,7 +393,7 @@ ${HOLE}
     const h = this.game.human, [hp, n] = this.ground(h), q = new T.Quaternion().setFromUnitVectors(this.up, n), k = snap ? 1 : 1 - Math.exp(-4.5 * dt);
     const st = new T.Quaternion().slerp(q, k); this.up.applyQuaternion(st).normalize(); this.fwd.applyQuaternion(st); this.fwd.addScaledVector(this.up, -this.fwd.dot(this.up)).normalize();
     this.lookT = Math.max(0, (this.lookT || 0) - dt);
-    if (h.moving && !this.lookT) { const d = V(...h.h).applyQuaternion(new T.Quaternion().setFromUnitVectors(dirV[this.game.W.dir[h.face]], this.up)); const a = Math.atan2(this.fwd.clone().cross(d).dot(this.up), this.fwd.dot(d)); if (Math.abs(a) < 2.5) this.fwd.applyAxisAngle(this.up, a * (1 - Math.exp(-1.3 * dt))); }
+    if (h.moving && !this.lookT) { const d = V(...h.h).applyQuaternion(new T.Quaternion().setFromUnitVectors(dirV[this.game.W.dir[h.face]], this.up)); const a = Math.atan2(this.fwd.clone().cross(d).dot(this.up), this.fwd.dot(d)); if (Math.abs(a) < 2.5) this.fwd.applyAxisAngle(this.up, a * (1 - Math.exp(-(this.touch ? 2 : 1.3) * dt))); }
     const tgt = hp.addScaledVector(this.up, 0.9); if (snap || this.at.distanceTo(tgt) > 12) this.at.copy(tgt); else this.at.lerp(tgt, 1 - Math.exp(-14 * dt));
     const dir = this.fwd.clone().multiplyScalar(-Math.cos(this.pitch)).addScaledVector(this.up, Math.sin(this.pitch));
     // etwas näher heran, wenn eine Mauer im Weg ist; den Rest erledigt das Sichtloch
@@ -471,7 +475,7 @@ ${HOLE}
     if (t && this.ms > t.ms * 0.93 && ++t.n >= 2) { this.q = t.q; this.try = null; this.wait = 3e5; this.applyQuality(); return; }
     if (t && this.ms <= t.ms * 0.93) this.try = null;
     if (!slow || this.q >= AUTO.length - 1 || (this.gpu > 0 && this.gpu < 9)) { if (!slow) this.try = null; return; }
-    const px = Math.min(devicePixelRatio || 1, this.level()[0]), q = this.q; do this.q++; while (this.q < AUTO.length - 1 && Math.min(devicePixelRatio || 1, this.level()[0]) >= px && this.level()[1]); // Stufen überspringen, die an diesem Bildschirm nichts ändern
+    const px = this.ratio(), q = this.q; do this.q++; while (this.q < AUTO.length - 1 && this.ratio() >= px && this.level()[1]); // Stufen überspringen, die an diesem Bildschirm nichts ändern
     if (!this.try) this.try = { q, ms: this.ms, n: 0 }; this.wait = 2500; this.applyQuality();
   }
   // Schatten: Häuser und feste Ziele werden einmal gezeichnet und aufgehoben, jedes Bild kommen nur Schnecken, Boote und Flügel dazu
