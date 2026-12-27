@@ -1,4 +1,4 @@
-// Farbschlacht: alle Töne werden beim ersten Gebrauch berechnet, es gibt keine Klangdateien
+// Farbschlacht: alle Töne werden beim ersten Gebrauch berechnet, Musik siehe Music.cs
 using System;
 using System.Collections.Generic;
 using Godot;

@@ -14,7 +14,7 @@ namespace Farbschlacht;
 public sealed partial class Main : Node
 {
     const double REEL = 15; static readonly Color DARK = new("24304f");
-    readonly Settings set = new(); Scene view; Sound snd; Hud hud; Menu menu; Control load, pause, end, reelBox; Label loadTxt, pauseH, pauseTxt, endTitle, endNote, winnerT, reelTxt, meter; PanelContainer winner, meterBox; Button quit; VBoxContainer endRows; Bar reelBar; GfxRow gfx;
+    readonly Settings set = new(); Scene view; Sound snd; Music music; MusicSheet songs; Button songBtn; bool resumeAfter; Hud hud; Menu menu; Control load, pause, end, reelBox, songBox; Label loadTxt, pauseH, pauseTxt, endTitle, endNote, winnerT, reelTxt, meter; PanelContainer winner, meterBox; Button quit; VBoxContainer endRows; Bar reelBar; GfxRow gfx;
     Game game; Film film; Match match; SocketLink link; string state = "", server; double acc, blop, boom = -99, loadT, lobbyT, roomT; bool create; readonly HashSet<Key> keys = new(); bool mouse; HashSet<int> skip = new(); readonly List<(SocketLink l, double at)> closing = new();
     Film.Player reelP; double reelWait, reelK; readonly List<EndBar> rows = new();
     static double Now => Time.GetTicksUsec() / 1000.0;
@@ -22,8 +22,8 @@ public sealed partial class Main : Node
     public override void _Ready()
     {
         var args = OS.GetCmdlineUserArgs().Select(a => a.TrimStart('-').Split('=', 2)).ToDictionary(a => a[0], a => a.Length > 1 ? a[1] : ""); server = args.GetValueOrDefault("server"); set.Load(); GetTree().AutoAcceptQuit = false;
-        AddChild(view = new Scene()); AddChild(snd = new Sound()); var ui = new CanvasLayer(); AddChild(ui); var root = Kit.Full(new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Kit.Theme() }); ui.AddChild(root);
-        root.AddChild(hud = new Hud(view, snd)); root.AddChild(menu = new Menu(set) { OnStart = Start, OnOpen = () => Room(SocketLink.NewCode(), true), OnJoin = JoinCode, OnLeave = LeaveRoom, OnCopy = () => { DisplayServer.ClipboardSet(SocketLink.PAGE + "#" + link.Code); menu.Say("Link kopiert. Schick ihn an deine Mitspieler. Mit dem Link spielen sie im Browser, mit dem Code auch in diesem Programm."); }, OnQuit = Bye, OnGfx = Gfx }); Sheets(root);
+        AddChild(view = new Scene()); AddChild(snd = new Sound()); AddChild(music = new Music(set.Song, set.Volume) { OnChange = MusicText }); var ui = new CanvasLayer(); AddChild(ui); var root = Kit.Full(new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Theme = Kit.Theme() }); ui.AddChild(root);
+        root.AddChild(hud = new Hud(view, snd)); root.AddChild(menu = new Menu(set) { OnStart = Start, OnOpen = () => Room(SocketLink.NewCode(), true), OnJoin = JoinCode, OnLeave = LeaveRoom, OnCopy = () => { DisplayServer.ClipboardSet(SocketLink.PAGE + "#" + link.Code); menu.Say("Link kopiert. Schick ihn an deine Mitspieler. Mit dem Link spielen sie im Browser, mit dem Code auch in diesem Programm."); }, OnQuit = Bye, OnGfx = Gfx, OnMusic = () => Songs(true) }); Sheets(root); MusicText();
         meter = Kit.Label("", 13, Colors.White, Kit.Text); meterBox = Kit.Pin(Kit.Panel(Kit.Box(Kit.Ink, 0, 10, 12, 8), meter), 1, 0, -16, 200); meterBox.Visible = false; root.AddChild(meterBox);
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true); if (set.Full) GetWindow().Mode = Window.ModeEnum.Fullscreen; view.SetQuality(set.Gfx); GetWindow().SizeChanged += view.Apply; ToMenu();
         if (args.TryGetValue("raum", out var c)) Room(SocketLink.CleanCode(c), true);
@@ -32,18 +32,24 @@ public sealed partial class Main : Node
 #endif
     }
     void Gfx(string k) { view.SetQuality(k); menu.Refresh(); gfx.Repaint(); }
+    void MusicText() { if (songs == null) return; menu.SongText(songBtn.Text = snd.Mute ? "Ton ist aus" : "Musik: " + Music.Title(music.Pick)); songs.Repaint(); }
+    void Songs(bool on) // aus dem laufenden Spiel heraus hält die Auswahl die Partie an wie die Pause
+    {
+        if (on == songBox.Visible) return; songBox.Visible = on; if (on) { resumeAfter = state == "play"; if (resumeAfter) Pause(true); songs.Repaint(); } else { bool r = resumeAfter; resumeAfter = false; if (r) Pause(false); }
+    }
     void Sheets(Control root)
     {
         Control Sheet(Control c) { var bg = Kit.Full(new ColorRect { Color = new(0.04f, 0.47f, 0.72f, 0.69f), Visible = false }); var m = Kit.Full(new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore }); bg.AddChild(m); m.AddChild(Kit.Panel(Kit.Box(Colors.White, 4, 24, 36, 28), c)); root.AddChild(bg); return bg; }
         Label Mid(string t, int s, Font f = null) { var l = Kit.Label(t, s, null, f); l.HorizontalAlignment = HorizontalAlignment.Center; return l; }
         load = Sheet(Kit.V(14, Mid("Du steigst ein …", 34, Kit.Big), loadTxt = Mid("Die bemalte Stadt wird übertragen.", 16, Kit.Text), Kit.Button("Abbrechen", ToMenu)));
-        gfx = new GfxRow(set, Gfx); pause = Sheet(Kit.V(14, pauseH = Mid("Pause", 34, Kit.Big), pauseTxt = Mid("Die Partie läuft für die anderen weiter.", 16, Kit.Text), Mid("Grafik", 16), gfx, Kit.Button("Weiter", () => Pause(false), 22, true), quit = Kit.Button("Partie beenden", ToMenu)));
+        gfx = new GfxRow(set, Gfx); pause = Sheet(Kit.V(14, pauseH = Mid("Pause", 34, Kit.Big), pauseTxt = Mid("Die Partie läuft für die anderen weiter.", 16, Kit.Text), Mid("Grafik", 16), gfx, songBtn = Kit.Button("", () => Songs(true)), Kit.Button("Weiter", () => Pause(false), 22, true), quit = Kit.Button("Partie beenden", ToMenu)));
         endTitle = Mid("", 34, Kit.Big); endRows = Kit.V(6); endNote = Mid("", 16, Kit.Text); var eb = Kit.H(12, Kit.Button("Weiter", ToMenu, 22, true), Kit.Button("Zeitraffer noch einmal", Roll)); eb.Alignment = BoxContainer.AlignmentMode.Center;
         end = Kit.Pin(Kit.Panel(Kit.Box(Colors.White, 4, 24, 26, 18), Kit.V(12, endTitle, endRows, endNote, eb)), 0.5f, 1, 0, -28); end.CustomMinimumSize = new(720, 0); end.Visible = false; root.AddChild(end);
         winnerT = Mid("", 54, Kit.Big); winner = Kit.Pin(Kit.Panel(Kit.Box(Colors.White, 4, 22, 34, 12), winnerT), 0.5f, 0, 0, 100); winner.GrowVertical = Control.GrowDirection.End; winner.Visible = false; root.AddChild(winner);
         reelTxt = Kit.Label("", 16); reelTxt.HorizontalAlignment = HorizontalAlignment.Right; reelBar = new Bar(18, 2, 8); reelBar.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; reelBox = Kit.Pin(Kit.Panel(Kit.Box(Colors.White, 3, 18, 18, 12), Kit.V(8, Kit.H(16, Kit.Wide(Kit.Label("So wurde die Insel bunt", 22, null, Kit.Big)), reelTxt), Kit.H(16, reelBar, Kit.Button("Überspringen", Results)))), 0.5f, 1, 0, -22); reelBox.CustomMinimumSize = new(640, 0); reelBox.Visible = false; root.AddChild(reelBox);
+        songBox = Sheet(songs = new MusicSheet(set, music, () => Songs(false)));
     }
-    void Show(string s) { state = s; menu.Visible = s == "menu"; hud.Visible = s is "play" or "pause"; pause.Visible = s == "pause"; load.Visible = s == "load"; if (s != "end") { end.Visible = winner.Visible = reelBox.Visible = false; reelP = null; reelWait = 0; } Input.MouseMode = s == "play" ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible; if (s != "play") { keys.Clear(); mouse = false; } GetViewport().GuiReleaseFocus(); }
+    void Show(string s) { state = s; if (s == "play") { resumeAfter = false; songBox.Visible = false; } menu.Visible = s == "menu"; hud.Visible = s is "play" or "pause"; pause.Visible = s == "pause"; load.Visible = s == "load"; if (s != "end") { end.Visible = winner.Visible = reelBox.Visible = false; reelP = null; reelWait = 0; } Input.MouseMode = s == "play" ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible; if (s != "play") { keys.Clear(); mouse = false; } GetViewport().GuiReleaseFocus(); }
 
     // ---------- Start, Pause, Ende ----------
     bool Shared => link != null && link.Peers.Count > 0;
@@ -105,7 +111,8 @@ public sealed partial class Main : Node
             var c = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode; if (!k.Pressed) { keys.Remove(c); return; } if (k.Echo) { if (state == "play") GetViewport().SetInputAsHandled(); return; }
             if (c == Key.F11) { set.Full = !set.Full; set.Save(); GetWindow().Mode = set.Full ? Window.ModeEnum.Fullscreen : Window.ModeEnum.Windowed; return; } if (GetViewport().GuiGetFocusOwner() is LineEdit) return;
             if (c == Key.F8 && (link == null || benchAt >= 0)) { ToggleBench(); return; } if (benchAt >= 0) return;
-            if (c == Key.N && state != "menu") { snd.Mute = !snd.Mute; hud.Toast(snd.Mute ? "Ton aus" : "Ton an", DARK); } if (c == Key.F) { meterBox.Visible = !meterBox.Visible; ms.Clear(); js.Clear(); meterAt = 300; meter.Text = "Misst …"; }
+            if (c == Key.J && !k.CtrlPressed && !k.AltPressed && !k.MetaPressed) { Songs(!songBox.Visible); GetViewport().SetInputAsHandled(); return; } if (songBox.Visible && c == Key.Escape) { Songs(false); GetViewport().SetInputAsHandled(); return; }
+            if (c == Key.N) { snd.Mute = songs.Mute = !snd.Mute; music.SetMute(snd.Mute); MusicText(); if (state != "menu") hud.Toast(snd.Mute ? "Ton aus" : "Ton an", DARK); } if (c == Key.F) { meterBox.Visible = !meterBox.Visible; ms.Clear(); js.Clear(); meterAt = 300; meter.Text = "Misst …"; }
             if (c is Key.Escape or Key.P) { if (state == "play") Pause(true); else if (state == "pause") Pause(false); return; } if (state != "play" || k.CtrlPressed || k.AltPressed || k.MetaPressed) return; GetViewport().SetInputAsHandled(); keys.Add(c); var h = game.Human; if (h == null) return;
             if (c == Key.Q) { if (game.W.BaseOf[h.Face] == h.Team) hud.Toast("An der Basis brauchst du keine Hilfe.", DARK); else if (h.Tank >= 6 && h.Lk) hud.Toast("Du kommst noch allein zurück.", DARK); else match.Help(); }
             if (c == Key.R && (h.Port > 0 || game.W.BaseOf[h.Face] != h.Team)) match.Port();
@@ -117,7 +124,7 @@ public sealed partial class Main : Node
     }
     public override void _Notification(int what)
     {
-        if (what == NotificationWMCloseRequest) Bye(); else if (what == NotificationApplicationFocusOut) { keys.Clear(); mouse = false; if (state == "play") Pause(true); }
+        if (what == NotificationWMCloseRequest) Bye(); else if (what == NotificationApplicationFocusIn) music?.Hold(false); else if (what == NotificationApplicationFocusOut) { music?.Hold(true); keys.Clear(); mouse = false; if (state == "play") Pause(true); }
     }
     bool K(params Key[] c) => c.Any(keys.Contains);
     void Steer()
