@@ -214,11 +214,11 @@ function hud(dt) {
 }
 // Vorwarnung mit Countdown: Was kommt, und sitze ich dann fest?
 let lastTick = 0;
-const ALARM = { heat: ['Mittagshitze', 'Dann hält keine neue Farbe. Schließt Lücken und bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen. Geht nach Hause oder bleibt auf dicken Spuren.'], tide: ['Flut'], storm: ['Unwetter', 'Nur ein voller Leuchtturm hält es auf. Es wäscht auch starke Wege weg.'] };
+const ALARM = { heat: ['Mittagshitze', 'Neue Farbe hält dann nicht. Bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen, dicke halten.'], tide: ['Flut'], storm: ['Unwetter', 'Trifft auch starke Wege. Nur ein voller Leuchtturm hilft.'] };
 function alarm(G, h) {
-  const n = G.alarm, on = !!n && G.left <= Sim.WARN && !(n.id === 'storm' && G.W.goals[0].done), box = $('alarm'); if (box.hidden === on) box.hidden = !on; $('hud').classList.toggle('warn', on); if (!on) return;
+  const n = G.alarm, on = !!n && G.left <= Sim.WARN && !(n.id === 'storm' && G.W.goals[0].done), box = $('alarm'); if (box.hidden === on) box.hidden = !on; $('hud').classList.toggle('warn', on); $('event').classList.toggle('slim', on); if (!on) return;
   const sec = Math.max(0, Math.ceil(G.left)), [name, txt] = ALARM[n.id] || ALARM[n.kind], tide = n.kind === 'tide', safe = tide ? !G.W.low[h.face] : h.lk || G.W.base[h.face] === h.team;
-  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : tide ? '#0a6fae' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = tide ? G.W.map.tide : txt; $('alYou').textContent = tide ? (safe ? 'Du bist hoch genug.' : 'Du bist zu tief: schnell nach oben!') : safe ? 'Du hast Anschluss zur Basis.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
+  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : tide ? '#0a6fae' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = tide ? G.W.map.tide : txt; $('alYou').textContent = tide ? (safe ? 'Du bist hoch genug.' : 'Du bist zu tief!') : safe ? 'Du hast Anschluss.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
   if (sec <= 5 && sec !== lastTick) snd(880, 0.1, 0.1, 'square'); lastTick = sec;
 }
 let lastBlop = 0, boomT = -99;
