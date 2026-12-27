@@ -55,7 +55,7 @@ function hashBlock(g, b) { let h = 2166136261; const e = Math.min(g.W.nF, (b + 1
 
 const cleanName = n => String(n || '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 14);
 const num = (v, a, b, d) => typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, v)) : d;
-const cleanRules = r => ({ teamSize: Math.round(num(r && r.teamSize, 2, 4, 3)), tank: num(r && r.tank, 20, 80, 40), speed: num(r && r.speed, 3, 8, 5), enemySpeed: num(r && r.enemySpeed, 0.5, 1.3, 0.95), time: num(r && r.time, 0.1, 2, 1), need: num(r && r.need, 0.5, 2, 1), over: [0, 1, 2, 3].map(i => i ? num(r && r.over && r.over[i], 1, 25, i * 3) : 0) });
+const cleanRules = r => ({ teamSize: Math.round(num(r && r.teamSize, 2, 4, 3)), tank: num(r && r.tank, 20, 200, 40), speed: num(r && r.speed, 3, 8, 5), enemySpeed: num(r && r.enemySpeed, 0.5, 1.3, 0.95), time: num(r && r.time, 0.1, 2, 1), need: num(r && r.need, 0.5, 10, 1), over: [0, 1, 2, 3].map(i => i ? num(r && r.over && r.over[i], 1, 25, i * 3) : 0) });
 const R2 = v => Math.round(v * 100) / 100;
 
 class Match {

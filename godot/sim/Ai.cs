@@ -115,7 +115,7 @@ public sealed partial class Game
         foreach (var g in W.Goals)
         {
             double room = Accepts(g, t); if (room <= 0.5 || (Heat && !g.Pad.Any(f => Conn[t][f] && Area[f * NT + t] > 0.2)) || (g.Pad.Count > 0 && W.Low[g.Pad[0]] != 0 && TideIn < 45)) continue;
-            double w = g.Type == "bomb" ? Phase.Id == "final" ? 0.6 : s.R.Key == "scout" ? 2 : 1.3 : g.Team >= 0 ? g.Far ? 2.4 : 1.7 : g.Type == "shell" ? 1.8 : g.Perm ? g.Owner < 0 ? 1 : 0.55 : Coop ? 4 : 3.2, d = M.Hypot(g.X - s.P[0], (g.Y - s.P[1]) * 1.5, g.Z - s.P[2]);
+            double w = g.Type == "bomb" ? Phase.Id == "final" ? 0.6 : s.R.Key == "scout" ? 2 : 1.3 : g.Team >= 0 ? g.Far ? 2.4 : 1.7 : g.Type == "shell" ? 1.8 : g.Type == "spring" ? g.Owner < 0 ? 3 : 1.6 : g.Perm ? g.Owner < 0 ? 1 : 0.55 : Coop ? 4 : 3.2, d = M.Hypot(g.X - s.P[0], (g.Y - s.P[1]) * 1.5, g.Z - s.P[2]);
             double coming = 0; int on = 0; foreach (var m in mates) if (m.Goal == g) { coming += m.Tank; on++; }
             double u = w * (0.75 + 0.5 * Rand.Next()) / (d + 9) / (1 + 0.5 * on) * (coming > room ? 0.25 : 1);
             if (u > bu) { bu = u; best = g; }
