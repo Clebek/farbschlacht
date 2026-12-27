@@ -98,3 +98,7 @@ input:not([type=range]){font:800 16px Nunito,sans-serif;color:var(--ink);backgro
 #pause .gfx{margin:0 0 14px}#pause .gfx button[aria-pressed=true]{box-shadow:none}
 #soft{margin:0;padding:10px 14px;background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:14px;font-weight:800;font-size:15px}
 #meter{position:fixed;right:16px;top:190px;z-index:9;margin:0;padding:8px 12px;max-width:min(420px,60vw);white-space:pre-wrap;background:var(--ink);color:#fff;border-radius:10px;font:600 13px/1.45 Nunito,system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+
+/* Musik */
+.songBtn::before{content:"♫";margin-right:8px}#music{z-index:8}#music>div{width:min(660px,calc(100vw - 32px));max-height:calc(100vh - 24px);overflow:auto}#songs{grid-template-columns:repeat(2,minmax(0,1fr))}#songs button[aria-pressed=true]{box-shadow:none}
+.vol{display:grid;grid-template-columns:auto 1fr 56px;gap:14px;align-items:center;font-weight:800}#songNow{min-height:1.45em}

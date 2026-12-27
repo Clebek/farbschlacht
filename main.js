@@ -8,7 +8,7 @@ const keys = new Set();
 const SL = [
   ['teamSize', 'Schnecken pro Team', 2, 4, 1], ['tank', 'Farbspeicher', 20, 80, 5], ['speed', 'Tempo', 3, 8, 0.5], ['enemySpeed', 'Tempo der Gegner', 0.5, 1.3, 0.05],
   ['time', 'Dauer der Events', 0.5, 2, 0.1], ['need', 'Farbbedarf der Ziele', 0.5, 2, 0.1], ['o1', 'Dünne Spur übermalen', 1, 10, 1], ['o2', 'Mittlere Spur übermalen', 1, 12, 1], ['o3', 'Dicke Spur übermalen', 1, 25, 1]];
-const DEF = { name: ['Mira', 'Theo', 'Nikos', 'Lola', 'Pelle', 'Juno'][Math.random() * 6 | 0], team: 3, role: 'all', teamSize: 3, tank: 40, speed: 5, enemySpeed: 0.95, time: 1, need: 1, gfx: 'auto', o1: 3, o2: 6, o3: 9 };
+const DEF = { name: ['Mira', 'Theo', 'Nikos', 'Lola', 'Pelle', 'Juno'][Math.random() * 6 | 0], team: 3, role: 'all', teamSize: 3, tank: 40, speed: 5, enemySpeed: 0.95, time: 1, need: 1, gfx: 'auto', song: 'mix', vol: 50, o1: 3, o2: 6, o3: 9 };
 let set = { ...DEF }; try { const old = JSON.parse(localStorage.getItem('farbschlacht2') || '{}'); set = { ...DEF, ...(old.name ? { name: old.name } : {}), ...JSON.parse(localStorage.getItem('farbschlacht3') || '{}') }; } catch (e) {}
 const save = () => { try { localStorage.setItem('farbschlacht3', JSON.stringify(set)); } catch (e) {} };
 function drawMenu() {
@@ -20,7 +20,7 @@ function drawMenu() {
 $('teams').onclick = e => { const b = e.target.closest('button'); if (b) { set.team = +b.dataset.t; save(); drawMenu(); } };
 $('roles').onclick = e => { const b = e.target.closest('button'); if (b) { set.role = b.dataset.r; save(); drawMenu(); } };
 $('sliders').oninput = e => { set[e.target.id.slice(2)] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; $('overTxt').textContent = `${set.o1}, ${set.o2} oder ${set.o3}`; save(); };
-$('reset').onclick = () => { set = { ...DEF, name: set.name, team: set.team, role: set.role, gfx: set.gfx }; save(); drawMenu(); };
+$('reset').onclick = () => { set = { ...DEF, name: set.name, team: set.team, role: set.role, gfx: set.gfx, song: set.song, vol: set.vol }; save(); drawMenu(); };
 
 // ---------- Ton ----------
 let ac; const snd = (f, d = 0.12, v = 0.12, type = 'sine', to = f, delay = 0) => {
@@ -29,6 +29,22 @@ let ac; const snd = (f, d = 0.12, v = 0.12, type = 'sine', to = f, delay = 0) =>
 };
 const tune = (n, v = 0.1, ty = 'triangle') => n.forEach((m, i) => snd(262 * 2 ** (m / 12), 0.28, v, ty, 262 * 2 ** (m / 12), i * 0.11));
 
+// ---------- Musik ----------
+const jukeBox = $('music'), songName = k => Musik.SONGS.find(s => s[0] === k)[1]; let resumeAfter = false;
+const juke = new Musik.Jukebox(set.song, set.vol, drawMusic);
+function audio() { try { ac = ac || new (window.AudioContext || webkitAudioContext)(); if (!document.hidden) ac.resume(); juke.start(ac); } catch (e) { console.warn('Ton:', e); } }
+function drawMusic() {
+  $('songs').innerHTML = Musik.SONGS.map(([k, n, t]) => `<button data-s="${k}" aria-pressed="${juke.pick === k}">${n}<small>${t}</small></button>`).join(''); $('vol').value = juke.vol; $('vol').nextElementSibling.textContent = juke.vol + ' %';
+  $('songNow').textContent = mute ? 'Der Ton ist aus. N schaltet ihn wieder an.' : juke.failed ? 'Das Stück konnte nicht geladen werden.' : juke.pick === 'mix' && juke.now ? 'Gerade läuft: ' + songName(juke.now) : ''; document.querySelectorAll('.songBtn').forEach(b => { b.textContent = mute ? 'Ton ist aus' : 'Musik: ' + songName(juke.pick); });
+}
+function music(on) { // aus dem laufenden Spiel heraus hält die Auswahl die Partie an wie die Pause
+  if (on === !jukeBox.hidden) return; if (on) { resumeAfter = state === 'play'; if (resumeAfter) pause(true); drawMusic(); jukeBox.hidden = false; $('songs').querySelector('[aria-pressed=true]').focus(); } else { jukeBox.hidden = true; if (resumeAfter) pause(false); resumeAfter = false; }
+}
+$('songs').onclick = e => { const b = e.target.closest('button'); if (!b) return; set.song = b.dataset.s; save(); juke.choose(set.song); drawMusic(); $('songs').querySelector('[aria-pressed=true]').focus(); };
+$('vol').oninput = e => { set.vol = juke.vol = +e.target.value; e.target.nextElementSibling.textContent = set.vol + ' %'; juke.level(); save(); };
+$('musicOk').onclick = () => music(false); document.querySelectorAll('.songBtn').forEach(b => { b.onclick = () => music(true); });
+for (const t of ['pointerdown', 'keydown']) addEventListener(t, audio, { capture: true });
+
 // ---------- Start, Pause, Ende ----------
 const demoGame = () => new Game({ seed: 7, run: Date.now() % 1e6, team: -1, rules: rules() });
 const rules = () => ({ teamSize: set.teamSize, tank: set.tank, speed: set.speed, enemySpeed: set.enemySpeed, time: set.time, need: set.need, over: [0, set.o1, set.o2, set.o3] });
@@ -36,11 +52,11 @@ const lock = () => { try { const p = $('c').requestPointerLock(); if (p && p.cat
 const shared = () => !!link && link.peers().size > 0;
 function newMatch() { match = new Net.Match(link || Net.solo(), set); match.on.seat = (s, name) => { if (!view || view.game !== match.game) return; if (!name) view.redo(s); if (s === game.human) { view.snap = true; $('hud').style.setProperty('--t', COL[s.team]); } if (state !== 'menu') buildHud(); }; }
 function start() {
-  try { ac = ac || new (window.AudioContext || webkitAudioContext)(); ac.resume(); } catch (e) {}
-  const r = link && match.running(); if (r) enter(r); else { if (!match) newMatch(); game = match.start(rules()); film = new Film(game); view.load(game); begin(); } lock();
+  audio(); const r = link && match.running(); if (r) enter(r); else { if (!match) newMatch(); game = match.start(rules()); film = new Film(game); view.load(game); begin(); } lock();
 }
 function enter(r) { game = match.join(r); film = new Film(game, true); skip.add(r.h.g); view.load(game); view.mode = 'orbit'; state = 'load'; loadT = 0; $('menu').hidden = $('end').hidden = $('hud').hidden = $('pause').hidden = true; $('load').hidden = false; $('loadTxt').textContent = 'Die bemalte Stadt wird übertragen.'; }
 function begin() {
+  resumeAfter = false; jukeBox.hidden = true;
   reel = null; boomT = -99; $('reel').hidden = $('winner').hidden = true;
   skip.add(match.g); view.mode = 'play'; view.snap = true; view.up.set(0, 1, 0); view.fwd.set(...game.human.h); if (Math.abs(view.fwd.y) > 0.9) view.fwd.set(1, 0, 0); view.pitch = 0.5; map = false; state = 'play'; tut = 0; tutT = 0; hintT = 0; hadLock = false;
   $('menu').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = true; $('hud').hidden = false; $('hud').style.setProperty('--t', COL[game.human.team]); $('toasts').innerHTML = ''; $('net').hidden = !link; buildHud(); canvasFocus();
@@ -94,8 +110,10 @@ $('skip').onclick = () => results(); $('replay').onclick = roll;
 let mouse = false, drag = false;
 const GAMEKEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE', 'KeyQ', 'KeyR', 'KeyM', 'Tab'];
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return;
-  if (e.code === 'KeyN' && state !== 'menu') { mute = !mute; toast(mute ? 'Ton aus' : 'Ton an', '#24304f'); }
+  if (!jukeBox.hidden && !e.repeat && (e.code === 'Escape' || e.code === 'KeyJ')) return music(false);
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  if (e.code === 'KeyJ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) return music(true);
+  if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { mute = juke.mute = !mute; juke.level(); drawMusic(); toast(mute ? 'Ton aus' : 'Ton an', '#24304f'); }
   if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { box.hidden = !box.hidden; log.ms = []; log.js = []; log.at = 300; box.textContent = 'Misst …'; }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'play') return pause(true); if (state === 'pause') return pause(false); }
   if (state !== 'play' || e.ctrlKey || e.metaKey || e.altKey) return; if (GAMEKEYS.includes(e.code)) e.preventDefault(); keys.add(e.code); if (e.repeat) return;
@@ -110,7 +128,7 @@ addEventListener('mouseup', () => { mouse = drag = false; });
 addEventListener('mousemove', e => { if (state === 'play' && !map && (document.pointerLockElement || drag)) view.look(Math.max(-90, Math.min(90, e.movementX)) * 0.0026, Math.max(-90, Math.min(90, e.movementY)) * 0.0022); });
 addEventListener('wheel', e => { if (state === 'play') view.dist = Math.max(4, Math.min(12, view.dist + Math.sign(e.deltaY) * 0.7)); }, { passive: true });
 let hadLock = false; document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) hadLock = true; else if (hadLock) { hadLock = false; if (state === 'play') pause(true); } });
-addEventListener('resize', () => view && view.size()); document.addEventListener('visibilitychange', () => { if (match) match.hide(document.hidden); if (document.hidden) pause(true); });
+addEventListener('resize', () => view && view.size()); document.addEventListener('visibilitychange', () => { if (match) match.hide(document.hidden); if (ac) document.hidden ? ac.suspend() : ac.resume(); if (document.hidden) pause(true); });
 addEventListener('pagehide', () => { if (link) { if (match && match.game) match.leave(); link.close(); } });
 const K = (...c) => c.some(k => keys.has(k));
 function input() {
@@ -247,10 +265,10 @@ function meter(raw, js) {
 const GFX = { auto: 'Automatisch', hoch: 'Hoch', mittel: 'Mittel', niedrig: 'Niedrig', sparsam: 'Sparsam' };
 function drawGfx() { document.querySelectorAll('.gfx').forEach(d => { d.innerHTML = Object.entries(GFX).map(([k, n]) => `<button data-g="${k}" aria-pressed="${set.gfx === k}">${n}</button>`).join(''); d.nextElementSibling.hidden = !view || view.plain === (set.gfx === 'sparsam'); }); }
 document.querySelectorAll('.gfx').forEach(d => { d.onclick = e => { const b = e.target.closest('button'); if (!b) return; set.gfx = b.dataset.g; save(); drawGfx(); view.setQuality(set.gfx); }; });
-drawMenu(); drawGfx();
+drawMenu(); drawGfx(); drawMusic();
 try {
   if (!window.THREE) throw new Error('Die 3D-Bibliothek konnte nicht geladen werden. Bitte lade die Seite neu.');
   view = new View($('c'), set.gfx === 'sparsam'); drawGfx(); view.setQuality(set.gfx); $('soft').hidden = !view.soft; if (view.soft) $('soft').textContent = 'Dein Browser zeichnet das Spiel gerade ohne Grafikkarte, deshalb ruckelt es. Schalte in den Browser-Einstellungen unter „System“ die Grafik- oder Hardwarebeschleunigung ein und starte den Browser neu.'; menu(); $('start').disabled = false; startLabel(); requestAnimationFrame(loop); const c = Raum.cleanCode(location.hash); if (c.length === 5) room(c, true);
 } catch (e) { console.error(e); $('start').textContent = 'Geht gerade nicht'; $('err').textContent = window.THREE ? 'Dein Browser konnte die 3D-Grafik nicht starten. Aktiviere die Hardwarebeschleunigung oder probiere Chrome, Edge oder Firefox am PC.' : e.message; }
-window.__fs = { get game() { return game; }, get view() { return view; }, get match() { return match; }, get link() { return link; }, get state() { return state; }, frame, start, keys };
+window.__fs = { juke, get game() { return game; }, get view() { return view; }, get match() { return match; }, get link() { return link; }, get state() { return state; }, frame, start, keys };
 }

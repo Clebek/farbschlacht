@@ -12,6 +12,11 @@ Wer später kommt, kann einsteigen. Wer geht, wird vom Computer ersetzt.
 ## Wenn es ruckelt
 Taste **F** zeigt Bilder pro Sekunde, Rechenzeit und die benutzte Grafikkarte. Im Menü und in der Pause lässt sich die Grafik auf Hoch, Mittel, Niedrig oder Sparsam (schlichtere Stadt, für einfache PCs) stellen; Automatisch senkt die Auflösung nur, wenn es nötig ist und hilft. Im Programm misst **F8** alle Stufen und Bildteile nacheinander (gut 20 Sekunden) und zeigt, was die Grafikkarte bremst.
 
+## Musik
+Sechs eigene Stücke laufen im Hintergrund, von Haus aus abwechselnd. **J** oder der Knopf im Menü und in der Pause öffnet die Auswahl mit Lautstärke, **N** schaltet allen Ton aus und an.
+
+Die Stücke stehen als Noten in `musik/stuecke.js`, die Instrumente berechnet `musik/klang.js`. Nach einer Änderung erzeugt `node musik/komponieren.js` (braucht ffmpeg) die Dateien in `godot/musik/` neu; Webseite und Programm nutzen dieselben. Danach in `music.js` das `?v=` hinter `.ogg` hochzählen.
+
 ## Als Programm für Ubuntu (Godot)
 Der Ordner `godot/` enthält dasselbe Spiel, neu gebaut in Godot 4.8 mit C#. Regeln, Karte und Netzprotokoll sind gleich, deshalb können Spieler im Browser und im Programm denselben Raum nutzen: einfach den Code eingeben.
 
@@ -55,6 +60,8 @@ Die Browser-Fassung ist eine reine Webseite ohne Build-Schritt. Lokal starten: `
 | `server/` | Kleiner Vermittlungsserver für Cloudflare Workers |
 | `view.js` | 3D-Darstellung mit Three.js |
 | `main.js` | Eingabe, Menü, Anzeige, Spielschleife |
+| `music.js` | Musik abspielen und auswählen |
+| `musik/` | Noten und Instrumente der Musikstücke |
 | `vendor/` | Three.js, PeerJS und Schriften mit Lizenzen |
 | `test/netztest.js` | Simuliert mehrere Spieler mit Verzögerung und Paketverlust: `node test/netztest.js` |
 | `test/rollentest.js` | Vergleicht die Rollen in Testpartien: `node test/rollentest.js` |

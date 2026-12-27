@@ -9,5 +9,6 @@ Startet das Spiel nicht oder bleibt das Bild schwarz, hilft oft:
 
    ./Farbschlacht.x86_64 --rendering-method gl_compatibility
 
+Taste J öffnet die Musikauswahl mit Lautstärke, N schaltet allen Ton aus und an.
 Taste F zeigt Bilder pro Sekunde und die benutzte Grafikkarte, F11 schaltet das Vollbild um. F8 misst alle Grafikstufen nacheinander (gut 20 Sekunden).
 Steht dort "llvmpipe", rechnet der Prozessor statt der Grafikkarte: dann unter "Zusätzliche Treiber" den Grafiktreiber installieren.

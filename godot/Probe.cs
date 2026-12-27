@@ -30,8 +30,8 @@ public sealed partial class Main
     /// <summary>Schritte wie „spiel@60“: Partie starten, wenn nötig, und bis Sekunde 60 vorspulen; die eigene Schnecke läuft von selbst.</summary>
     public void Do(string what)
     {
-        var p = what.Split('@'); double t = p.Length > 1 ? double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture) : 0; if (p[0] == "menu") return; if (state == "menu") Start();
-        if (p[0] == "pause") { Pause(true); return; } if (state == "pause") Pause(false); bool map = p[0] == "karte"; if (hud.Map != map) { hud.Map = map; view.Mode = map ? "map" : "play"; view.Snap = !map; }
+        var p = what.Split('@'); double t = p.Length > 1 ? double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture) : 0; if (p[0] == "menu") return; if (p[0] == "menumusik") { Songs(true); return; } Songs(false); if (state == "menu") Start();
+        if (p[0] == "musik") { Songs(true); return; } if (p[0] == "pause") { Pause(true); return; } if (state == "pause") Pause(false); bool map = p[0] == "karte"; if (hud.Map != map) { hud.Map = map; view.Mode = map ? "map" : "play"; view.Snap = !map; }
         double angle = 0; int n = 0; var w = System.Diagnostics.Stopwatch.StartNew(); int steps = 0;
         while (state == "play" && !game.Over && game.T < t) { if (n++ % 25 == 0) angle += Random.Shared.NextDouble() * 1.6 - 0.7; keys.Clear(); keys.Add(Key.W); if (n % 400 > 330) keys.Add(Key.Space); view.Fwd = view.Fwd.Rotated(view.Up, (float)angle * 0.01f).Normalized(); Frame(0.05, 0.05); steps++; }
         if (p[0] == "ende") while (state == "play") { if (!game.Over) { var L = game.W.Goals[0]; L.Amt[game.Human.Team] = game.Need(L); } Frame(0.05, 0.05); if (steps++ > 30000) break; }
