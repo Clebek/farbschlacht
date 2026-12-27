@@ -1,5 +1,5 @@
 // Farbschlacht: Einführungskampagne. Kleine Kletterlevel für eine einzelne Schnecke, ohne Grafik.
-// Die Level selbst stehen in level.json, godot/sim/Kampagne.cs liest dieselbe Datei. Regeln immer in beiden ändern.
+// Die Level selbst stehen in level.js, godot/sim/Kampagne.cs liest dieselbe Datei. Regeln immer in beiden ändern.
 //
 // Maße zählen von der Mitte aus, y ab dem Meeresboden. Richtungen: e w = x, u d = y, s n = z.
 //   blocks  b Mauerwerk, B Haus mit Fenstern, - wegnehmen: x, y, z, Breite, Höhe, Tiefe
@@ -9,7 +9,7 @@
 //   flood   Wartezeit, Anstieg je Sekunde, höchster Stand. rain: Pause, Dauer. star: dritter Stern (ink Farbe, time Sekunden)
 (function (root) {
 'use strict';
-const Sim = root.Sim || require('./sim.js'), { Game, S, SS, N, H, MID, NT, DIRS, TANG, EBB, noise3, finishWorld, rng } = Sim;
+const LEVELS = root.Levels || require('./level.js'), Sim = root.Sim || require('./sim.js'), { Game, S, SS, N, H, MID, NT, DIRS, TANG, EBB, noise3, finishWorld, rng } = Sim;
 const DN = 'ewudsn', SOFT = [255, 255, 255, 205, 60], GIVE = 18;
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
@@ -122,6 +122,6 @@ class Solo extends Game {
 }
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const goalText = L => L.star[0] === 'ink' ? `höchstens ${L.star[1]} Farbe vermalen` : `in höchstens ${clock(L.star[1])} Minuten schaffen`;
-const api = { Solo, world, clock, goalText, DN };
+const api = { LEVELS, Solo, world, clock, goalText, DN };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; root.Kampagne = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

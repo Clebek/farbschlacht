@@ -3,6 +3,7 @@
 const $ = i => document.getElementById(i), { Game, RULES, ROLES, TEAMS, MIX, ALL } = Sim, el = (c, h = '') => { const d = document.createElement('div'); d.className = c; d.innerHTML = h; return d; };
 let view, game, film = null, match = null, link = null, state = 'menu', acc = 0, last = 0, mute = false, map = false;
 const keys = new Set();
+let camp = null; // laufendes Level der Kampagne: { L, role }
 
 // ---------- Einstellungen ----------
 const SL = [
@@ -19,7 +20,7 @@ function drawMenu() {
   $('sliders').innerHTML = SL.map(([k, n, a, b, s]) => `<label>${n}<input id="s-${k}" type="range" min="${a}" max="${b}" step="${s}" value="${set[k]}"><output>${set[k]}</output></label>`).join('');
   $('overTxt').textContent = [set.o1, set.o2, set.o3].join(', ').replace(/, (\d+)$/, ' oder $1');
 }
-function drawMaps() { $('maps').innerHTML = Karten.LIST.map(k => `<button data-k="${k.id}" aria-pressed="${set.map === k.id}">${k.name}<small>${k.info}</small></button>`).join(''); $('mapNote').hidden = !link; }
+function drawMaps() { campNote(); $('maps').innerHTML = Karten.LIST.map(k => `<button data-k="${k.id}" aria-pressed="${set.map === k.id}">${k.name}<small>${k.info}</small></button>`).join(''); $('mapNote').hidden = !link; }
 function showMap() { save(); drawMaps(); if (state === 'menu' && view && game.W.map.id !== set.map) { game = demoGame(); view.load(game); } } // die gewählte Karte dreht sich hinter dem Menü
 $('maps').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === set.map) return; if (link && match) match.pickMap(b.dataset.k); else set.map = b.dataset.k; showMap(); };
 $('teams').onclick = e => { const b = e.target.closest('button'); if (b) { set.team = +b.dataset.t; save(); drawMenu(); } };
@@ -64,18 +65,55 @@ function begin() {
   resumeAfter = false; jukeBox.hidden = true;
   reel = null; boomT = -99; $('reel').hidden = $('winner').hidden = true;
   skip.add(match.g); view.mode = 'play'; view.snap = true; view.up.set(0, 1, 0); view.fwd.set(...game.human.h); if (Math.abs(view.fwd.y) > 0.9) view.fwd.set(1, 0, 0); view.pitch = 0.5; map = false; state = 'play'; tut = 0; tutT = 0; hintT = 0; hadLock = false;
-  $('menu').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = true; $('hud').hidden = false; $('hud').style.setProperty('--t', COL[game.human.team]); $('toasts').innerHTML = ''; $('net').hidden = !link; buildHud(); canvasFocus();
+  $('menu').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = true; $('hud').hidden = false; $('hud').style.setProperty('--t', COL[game.human.team]); $('toasts').innerHTML = ''; $('net').hidden = !link; $('hud').classList.toggle('solo', !!camp); $('hud').classList.remove('warn'); $('alarm').hidden = true; $('event').classList.remove('slim'); hintTxt = null; buildHud(); canvasFocus();
 }
 const canvasFocus = () => { if (document.activeElement) document.activeElement.blur(); };
-function pause(on) { if (on && state === 'play') { state = 'pause'; $('pauseH').textContent = shared() ? 'Menü' : 'Pause'; $('pauseTxt').hidden = !shared(); $('quit').textContent = shared() ? 'Partie verlassen' : 'Partie beenden'; $('pause').hidden = false; keys.clear(); mouse = false; if (document.pointerLockElement) document.exitPointerLock(); } else if (!on && state === 'pause') { state = 'play'; $('pause').hidden = true; canvasFocus(); lock(); } }
-function menu() { if (match && match.game) match.leave(); if (!link) match = null; state = 'menu'; if (document.pointerLockElement) document.exitPointerLock(); $('menu').hidden = false; $('hud').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = $('reel').hidden = $('winner').hidden = true; reel = null; film = null; game = demoGame(); view.load(game); drawMenu(); lobbyT = 0; }
-$('start').onclick = start; $('again').onclick = menu; $('resume').onclick = () => pause(false); $('quit').onclick = $('cancel').onclick = menu;
+function pause(on) { if (on && state === 'play') { state = 'pause'; $('pauseH').textContent = shared() ? 'Menü' : 'Pause'; $('pauseTxt').hidden = !shared(); $('redo').hidden = !camp; $('quit').textContent = camp ? 'Zur Levelauswahl' : shared() ? 'Partie verlassen' : 'Partie beenden'; $('pause').hidden = false; keys.clear(); mouse = false; if (document.pointerLockElement) document.exitPointerLock(); } else if (!on && state === 'pause') { state = 'play'; $('pause').hidden = true; canvasFocus(); lock(); } }
+function menu() { if (match && match.game) match.leave(); if (!link) match = null; camp = null; $('camp').hidden = $('campEnd').hidden = true; state = 'menu'; if (document.pointerLockElement) document.exitPointerLock(); $('menu').hidden = false; $('hud').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = $('reel').hidden = $('winner').hidden = true; reel = null; film = null; game = demoGame(); view.load(game); drawMenu(); campNote(); lobbyT = 0; }
+$('start').onclick = start; $('again').onclick = menu; $('resume').onclick = () => pause(false); $('cancel').onclick = menu; $('quit').onclick = () => { const c = camp; menu(); if (c) openCamp(pickL); };
+
+// ---------- Einführungskampagne ----------
+// Fortschritt: je Level drei Sterne (geschafft, alle Perlen, Farbe oder Zeit) und der beste Wert
+const LEVELS = Kampagne.LEVELS, OPEN = '<kbd>', SHUT = '</kbd>'; let done = {}, pickL = 0, campRole = 'all'; try { done = JSON.parse(localStorage.getItem('farbschlacht-kampagne') || '{}') || {}; } catch (e) {}
+const stars = id => (done[id] && done[id].s) || [0, 0, 0], sum = () => LEVELS.reduce((a, L) => a + stars(L.id).reduce((x, y) => x + y, 0), 0), starRow = a => `<span class="st" aria-label="${a.reduce((x, y) => x + y, 0)} von 3 Sternen">${a.map(x => x ? '<u>★</u>' : '☆').join('')}</span>`;
+const nextLevel = () => { const i = LEVELS.findIndex(L => !stars(L.id)[0]); return i < 0 ? 0 : i; }, wishes = L => ['Level geschafft', `Alle ${L.pearls.length} Perlen gefunden`, Kampagne.goalText(L)];
+function campNote() { $('campBtn').disabled = !view || !!link; $('campNote').textContent = link ? 'Allein spielbar, sobald du den Raum verlässt.' : sum() ? `${sum()} von ${LEVELS.length * 3} Sternen. Weiter mit: ${LEVELS[nextLevel()].title}` : 'Neun Kletterlevel erklären dir Schnecken und Regeln.'; }
+function openCamp(i = nextLevel()) { pickL = i; $('campEnd').hidden = true; $('camp').hidden = false; drawCamp(); }
+function drawCamp() {
+  const n = nextLevel(), L = LEVELS[pickL], s = stars(L.id); $('campSum').textContent = `${sum()} von ${LEVELS.length * 3} Sternen`;
+  $('levels').innerHTML = LEVELS.map((L, i) => `<button data-i="${i}" class="${i === n ? 'next' : ''}" aria-pressed="${i === pickL}"><i>${i + 1}</i><b>${L.title}</b><small>${L.learn}</small>${starRow(stars(L.id))}</button>`).join('');
+  $('brief').innerHTML = `<div><h2>${L.title}</h2><p>${L.text}</p><p>${L.role ? 'Du spielst die ' + ROLES[L.role].name + '.' : 'Wähle deine Schnecke:'}</p><ul>${wishes(L).map((w, i) => `<li class="${s[i] ? 'has' : ''}">${s[i] ? '★' : '☆'} ${w}</li>`).join('')}</ul></div><button class="big" id="go">Los geht’s</button>${L.role ? '' : `<div class="pick">${Object.entries(ROLES).map(([k, r]) => `<button data-r="${k}" aria-pressed="${campRole === k}">${r.name}</button>`).join('')}</div>`}`;
+}
+$('campBtn').onclick = () => openCamp(); $('campX').onclick = () => { $('camp').hidden = true; };
+$('levels').onclick = e => { const b = e.target.closest('button'); if (!b) return; pickL = +b.dataset.i; drawCamp(); $('levels').children[pickL].focus(); };
+$('brief').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'go') return level(pickL); campRole = b.dataset.r; drawCamp(); };
+function level(i) { // ersetzt die Partie durch eine kleine, die nur aus dieser Schnecke besteht
+  audio(); const L = LEVELS[pickL = i]; camp = { L, role: L.role || campRole }; $('camp').hidden = $('campEnd').hidden = true; film = null; game = new Kampagne.Solo(L, set.team, camp.role);
+  match = { game, g: 0, role: 'host', acc: 0, on: {}, step(dt) { if (state !== 'play' && state !== 'end') return; this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= 1 / 60) { this.acc -= 1 / 60; game.mark(); game.step(1 / 60); } }, help() {}, port() { const h = game.human; if (h.port > 0) h.port = 0; else game.startPort(h); }, hide() {}, leave() {} };
+  view.load(game); begin(); lock();
+}
+function levelDone() {
+  state = 'end'; view.mode = 'end'; view.over = 0; if (document.pointerLockElement) document.exitPointerLock(); $('hud').hidden = true;
+  const L = camp.L, r = game.result(), old = stars(L.id), k = L.star[0], v = r[k], last = pickL === LEVELS.length - 1, best = done[L.id] ? Math.min(done[L.id].v, v) : v; done[L.id] = { s: r.stars.map((x, i) => x || old[i] ? 1 : 0), v: best }; try { localStorage.setItem('farbschlacht-kampagne', JSON.stringify(done)); } catch (e) {}
+  const show = x => k === 'ink' ? `${x} Farbe` : Kampagne.clock(x); $('ceH').textContent = last ? 'Der Leuchtturm strahlt!' : L.title + ' geschafft!';
+  $('ceStars').innerHTML = [['Geschafft'], [`${r.gems} von ${L.pearls.length} Perlen`], [`${show(v)}, Ziel ${show(L.star[1])}`]].map(([t], i) => `<div class="${r.stars[i] ? 'has' : ''}"><i>★</i>${t}</div>`).join('');
+  $('ceNote').textContent = last ? 'Du kennst jetzt alles, was du für die große Partie brauchst.' : best < v ? `Dein bester Wert: ${show(best)}.` : ''; $('ceNext').textContent = last ? 'Zum Hauptmenü' : 'Nächstes Level'; $('campEnd').hidden = false; $('ceNext').focus(); tune([0, 4, 7, 12, 16], 0.09);
+}
+$('ceNext').onclick = () => { if (pickL === LEVELS.length - 1) menu(); else level(pickL + 1); }; $('ceAgain').onclick = $('redo').onclick = () => level(pickL); $('ceList').onclick = () => { menu(); openCamp(pickL); };
+const kbd = t => t.replace(/\[(.+?)\]/g, OPEN + '$1' + SHUT);
+function campHud(G, h, f) {
+  const L = camp.L, k = L.star[0], v = k === 'ink' ? G.ink : G.time, wet = G.phase.kind === 'rain', base = G.W.base[h.face] === h.team; $('event').classList.toggle('slim', G.time > 12);
+  $('event').style.setProperty('--k', wet ? KIND.rain[1] : KIND.calm[1]); $('evKind').textContent = wet ? 'Regen' : 'Level ' + (pickL + 1); $('evTitle').textContent = L.title; $('evText').textContent = L.text; $('evTime').textContent = L.rain ? Math.max(0, Math.ceil(G.left)) : ''; $('evTime').classList.remove('hot'); $('evBar').hidden = true;
+  const t = `<span>Perlen ${G.gems} von ${G.pearls.length}</span><span class="${v > L.star[1] ? 'off' : ''}">${k === 'ink' ? `Farbe ${Math.round(v)}, Stern bis ${L.star[1]}` : `Zeit ${Kampagne.clock(v)}, Stern bis ${Kampagne.clock(L.star[1])}`}</span>`; if ($('evGoals').innerHTML !== t) $('evGoals').innerHTML = t;
+  $('tankLine').textContent = L.base ? (base ? (f < 1 ? 'Tankt auf …' : 'Voll') : h.lk ? 'Weg zur Basis frei' : 'Von der Basis abgeschnitten') : G.heat ? 'Neue Farbe hält nicht' : 'Farbtöpfe füllen dich auf'; $('tankLine').classList.toggle('cut', !!L.base && !base && !h.lk);
+}
 
 // ---------- Raum ----------
 let skip = new Set(), lobbyT = 0, loadT = 0, roomT = 0, joining = 0, whoTxt = '';
 const NETERR = { nobody: 'Diesen Raum gibt es nicht. Stimmt der Code?', full: 'Der Raum ist voll.', blocked: 'Die Verbindung zum Raum klappt nicht.', server: 'Der Spielserver ist gerade nicht erreichbar. Versuch es gleich noch einmal.', 'browser-incompatible': 'Dieser Browser kann keine direkten Verbindungen. Probier Chrome, Edge oder Firefox.' };
 const say = t => { $('netMsg').textContent = t; };
 async function room(code, create) {
+  $('camp').hidden = true;
   if (link) leaveRoom(); const my = ++joining, l = Raum.makeLink(); say('Verbinde …'); $('netOff').hidden = true;
   try { await l.enter(code, create); if (my !== joining) return l.close(); link = l; newMatch(); match.mapN = create ? 1 : 0; drawMaps(); skip = new Set(); roomT = 0; try { history.replaceState(null, '', '#' + code); } catch (e) {} $('codeTxt').textContent = code; $('netOn').hidden = false; say(''); whoTxt = ''; lobbyT = 0; match.push(); }
   catch (e) { if (e && e.type === 'blocked' && my === joining) { say('Die Verbindung klappt nicht. Ich prüfe, woran es liegt …'); const w = await l.probe(); e = { type: 'blocked', text: w.relay ? 'Der Raum antwortet nicht. Hat jemand die Seite dort noch offen? Sonst öffnet einen neuen Raum. (Prüfung: Ausweichweg erreichbar)' : `Dein Netz lässt die Verbindung nicht zu. Schalte ein VPN aus oder probier ein anderes Netz. (Prüfung: Ausweichweg nicht erreichbar, eigene Adresse ${w.stun ? '' : 'nicht '}erkannt)` }; } l.close(); if (my !== joining) return; $('netOff').hidden = false; say(e && e.text || NETERR[e && e.type] || 'Der Vermittlungsdienst ist gerade nicht erreichbar. Versuch es gleich noch einmal.'); console.warn('Raum:', e && e.type); }
@@ -85,7 +123,7 @@ $('openRoom').onclick = () => room(Raum.newCode(), true); $('exitRoom').onclick 
 $('codeForm').onsubmit = e => { e.preventDefault(); const c = Raum.cleanCode($('code').value); if (c.length < 5) return say('Der Code hat fünf Zeichen.'); room(c, false); };
 $('copy').onclick = async () => { const u = location.origin + location.pathname + '#' + link.code; try { await navigator.clipboard.writeText(u); say('Link kopiert. Schick ihn an deine Mitspieler.'); } catch (e) { say('Kopieren ging nicht. Der Link: ' + u); } };
 $('name').value = set.name; $('name').oninput = e => { set.name = Net.cleanName(e.target.value); save(); };
-function startLabel() { const r = link && match && match.running(); $('start').textContent = !link ? 'Allein spielen' : r ? 'Einsteigen' : 'Partie starten'; return r; }
+function startLabel() { campNote(); const r = link && match && match.running(); $('start').textContent = !link ? 'Allein spielen' : r ? 'Einsteigen' : 'Partie starten'; return r; }
 function lobby(dt) { // Liste der Anwesenden; beginnt jemand eine Partie, geht es für alle los
   if (!link) return; roomT += dt; if ((lobbyT -= dt) > 0) return; lobbyT = 0.2; if (match.agreeMap()) showMap(); const r = startLabel(); if (roomT < 2 && r) skip.add(r.h.g); if (r && !skip.has(r.h.g) && match.visible) return enter(r);
   const l = match.players(), k = JSON.stringify(l); if (k === whoTxt) return; whoTxt = k; $('who').replaceChildren(...l.map(p => { const li = document.createElement('li'); li.style.setProperty('--t', COL[p.team]); li.className = p.away ? 'off' : ''; li.textContent = `${p.name}${p.me ? ' (du)' : ''}, ${ROLES[p.role].name}${p.away ? ', abwesend' : p.playing ? ', spielt' : ''}`; return li; }));
@@ -120,10 +158,11 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyJ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) return music(true);
   if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { mute = juke.mute = !mute; juke.level(); drawMusic(); toast(mute ? 'Ton aus' : 'Ton an', '#24304f'); }
   if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { box.hidden = !box.hidden; log.ms = []; log.js = []; log.at = 300; box.textContent = 'Misst …'; }
+  if (e.code === 'Escape' && !$('camp').hidden) { $('camp').hidden = true; return; }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'play') return pause(true); if (state === 'pause') return pause(false); }
   if (state !== 'play' || e.ctrlKey || e.metaKey || e.altKey) return; if (GAMEKEYS.includes(e.code)) e.preventDefault(); keys.add(e.code); if (e.repeat) return;
   const h = game.human;
-  if (e.code === 'KeyQ') { if (game.W.base[h.face] === h.team) toast('An der Basis brauchst du keine Hilfe.', '#24304f'); else if (h.tank >= 6 && h.lk) toast('Du kommst noch allein zurück.', '#24304f'); else match.help(); }
+  if (e.code === 'KeyQ' && !camp) { if (game.W.base[h.face] === h.team) toast('An der Basis brauchst du keine Hilfe.', '#24304f'); else if (h.tank >= 6 && h.lk) toast('Du kommst noch allein zurück.', '#24304f'); else match.help(); }
   if (e.code === 'KeyR') { if (h.port > 0 || game.W.base[h.face] !== h.team) match.port(); }
   if (e.code === 'KeyM' || e.code === 'Tab') { map = !map; view.mode = map ? 'map' : 'play'; view.snap = !map; if (map) view.orbit = Math.atan2(h.p[2] - Sim.MID, h.p[0] - Sim.MID); }
 });
@@ -158,13 +197,14 @@ function mark(id, x, y, z, html, cls, col, always) {
 }
 function goalMarks() {
   const G = game, h = G.human, p = G.phase; marks.forEach(m => m.live = false); if (!p || h.gull) return;
-  const close = G.heat ? G.W.goals.filter(g => g.pad.some(f => G.conn[h.team][f] && G.area[f * Sim.NT + h.team] > 0.2) && G.accepts(g, h.team) > 0).sort((a, b) => Math.hypot(a.x - h.p[0], a.z - h.p[2]) - Math.hypot(b.x - h.p[0], b.z - h.p[2])).slice(0, 3) : [];
+  const close = G.heat && !camp ? G.W.goals.filter(g => g.pad.some(f => G.conn[h.team][f] && G.area[f * Sim.NT + h.team] > 0.2) && G.accepts(g, h.team) > 0).sort((a, b) => Math.hypot(a.x - h.p[0], a.z - h.p[2]) - Math.hypot(b.x - h.p[0], b.z - h.p[2])).slice(0, 3) : [];
   for (const g of G.W.goals) {
-    const room = G.accepts(g, h.team), d = Math.hypot(g.x - h.p[0], g.z - h.p[2]); if (room <= 0) continue; const mine = g.team === h.team, main = !g.perm || G.heat || mine, y = g.y + view.goals[g.id].h, need = G.need(g);
-    let t; if (G.heat) { if (!close.includes(g)) continue; t = g.type === 'amph' ? 'Amphore' : g.name; } else if (mine) t = `${g.name}: noch ${Math.ceil(room)}`; else if (main) t = `${g.type === 'amph' ? g.name.split(' ')[1] : g.name}${room < 900 ? ': noch ' + Math.ceil(room) : ''}`; else { if (d > (g.type === 'bomb' ? 30 : 17) && !map) continue; t = g.type === 'bomb' ? `Farbbombe: noch ${Math.ceil(room)}` : `${g.name} ${Math.floor(g.amt[h.team])}/${need}`; }
+    const room = G.accepts(g, h.team), d = Math.hypot(g.x - h.p[0], g.z - h.p[2]); if (room <= 0) continue; const mine = g.team === h.team, main = !g.perm || G.heat || mine, y = g.y + (g.type === 'bomb' && g.dir === 3 ? -2.2 : view.goals[g.id].h), need = G.need(g);
+    let t; if (G.heat && !camp) { if (!close.includes(g)) continue; t = g.type === 'amph' ? 'Amphore' : g.name; } else if (mine) t = `${g.name}: noch ${Math.ceil(room)}`; else if (main) t = `${g.type === 'amph' ? g.name.split(' ')[1] : g.name}${room < 900 ? ': noch ' + Math.ceil(room) : ''}`; else { if (d > (g.type === 'bomb' ? 30 : 17) && !map) continue; t = g.type === 'bomb' ? `Farbbombe: noch ${Math.ceil(room)}` : `${g.name} ${Math.floor(g.amt[h.team])}/${need}`; }
     mark('g' + g.id, g.x, y, g.z, t, '', mine && !G.heat ? COL[h.team] : main ? (g.pair && p.id === 'mix' ? MIXC['' + g.pair[0] + g.pair[1]] : KIND[p.kind][1]) : g.owner >= 0 ? COL[g.owner] : '#9fb0cc', main);
   }
-  const b = G.W.bases[h.team]; if (h.tank < h.cap * 0.4 || map) mark('base', b.x, b.y + 4, b.z, 'Basis', 'base', COL[h.team], true);
+  const b = G.W.bases[h.team]; if ((!b.start && h.tank < h.cap * 0.4) || (map && !b.start)) mark('base', b.x, b.y + 4, b.z, 'Basis', 'base', COL[h.team], true);
+  if (camp) G.pots.forEach((p, i) => { if (!p.used) { const c = G.W.c, f = p.face * 3, n = Sim.DIRS[G.W.dir[p.face]]; if (map || Math.hypot(c[f] - h.p[0], c[f + 1] - h.p[1], c[f + 2] - h.p[2]) < 13) mark('t' + i, c[f] + n[0] * 1.3, c[f + 1] + (n[1] < 0 ? -1.6 : 1.3), c[f + 2] + n[2] * 1.3, `Farbtopf: ${p.v}`, 'pot', '#24304f'); } });
   for (const s of G.snails) if (s.team === h.team && s !== h && s.distress) mark('s' + s.id, s.p[0], s.p[1] + 1.3, s.p[2], s.name + ' sitzt fest!', 'sos', COL[s.team], true);
   for (const s of G.snails) if (s.peer && s !== h && !(s.distress && s.team === h.team)) { const d = Math.hypot(s.p[0] - h.p[0], s.p[1] - h.p[1], s.p[2] - h.p[2]); if (d < 18 || map) mark('p' + s.id, s.p[0], s.p[1] + 1.2, s.p[2], s.name, 'pl', COL[s.team]); }
   const eyes = G.snails.filter(s => s.team === h.team && s.role === 'scout'); // Was eine Späherin sieht, sieht das ganze Team
@@ -172,6 +212,7 @@ function goalMarks() {
   if (map) mark('me', h.p[0], h.p[1] + 1.2, h.p[2], 'Du', 'base', COL[h.team], true);
 }
 function hint() {
+  if (camp) return kbd(game.hint());
   const G = game, h = G.human, W = G.W, base = W.base[h.face] === h.team, con = h.lk, gi = W.padOf[h.face], g = gi >= 0 ? W.goals[gi] : null;
   if (h.gull) return `Die Flut hat dich erwischt! Eine Möwe bringt dich in ${Math.ceil(h.port)} s zur Basis. Deine Farbe ist weg.`;
   if (W.low[h.face] && G.level > 0.8 && G.level <= Sim.FLOOD && G.phase.tide) return 'Das Wasser steigt! Kriech an der Wand nach oben.';
@@ -198,8 +239,8 @@ function hud(dt) {
   document.querySelector('.jar').classList.toggle('low', f < 0.12); const con = h.lk, base = W.base[h.face] === h.team;
   $('tankLine').textContent = base ? (f < 1 ? 'Tankt auf …' : 'Voll') : con ? 'Weg zur Basis frei' : 'Von der Basis abgeschnitten'; $('tankLine').classList.toggle('cut', !con && !base);
   const x = hint(); if (x !== hintTxt) { hintTxt = x; $('hint').innerHTML = x; }
+  alarm(G, h); if (camp) return campHud(G, h, f);
   const [kn, kc] = KIND[p.kind]; $('event').style.setProperty('--k', kc); $('evKind').textContent = kn; $('evTitle').textContent = p.title; $('evText').textContent = p.text; const fin = p.id === 'final'; $('evTime').textContent = fin ? '' : Math.max(0, Math.ceil(G.left)); $('evTime').classList.toggle('hot', !fin && G.left < 10 && p.kind !== 'rain'); $('evBar').hidden = fin; $('evBar').firstChild.style.width = Math.max(0, G.left / G.dur) * 100 + '%';
-  alarm(G, h);
   const ty = { mix: 'amph', flip: 'amph', light: 'light', final: 'light', boats: 'boat' }[p.id];
   $('evGoals').innerHTML = !ty ? '' : W.goals.filter(g => g.type === ty).map((g, i) => {
     const n = G.need(g), bar = (a, c, m) => `<i style="width:${Math.min(100, a / m * 100)}%;background:${c}"></i>`, sum = Math.max(1, g.amt.reduce((a, b) => a + b, 0));
@@ -216,9 +257,9 @@ function hud(dt) {
 let lastTick = 0;
 const ALARM = { heat: ['Mittagshitze', 'Dann hält keine neue Farbe. Schließt Lücken und bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen. Geht nach Hause oder bleibt auf dicken Spuren.'], tide: ['Flut'], storm: ['Unwetter', 'Nur ein voller Leuchtturm hält es auf. Es wäscht auch starke Wege weg.'] };
 function alarm(G, h) {
-  const n = G.alarm, on = !!n && G.left <= Sim.WARN && !(n.id === 'storm' && G.W.goals[0].done), box = $('alarm'); if (box.hidden === on) box.hidden = !on; $('hud').classList.toggle('warn', on); if (!on) return;
+  const n = G.alarm, on = !!n && G.left <= G.warn && !(n.id === 'storm' && G.W.goals[0].done), box = $('alarm'); if (box.hidden === on) box.hidden = !on; $('hud').classList.toggle('warn', on); if (!on) return;
   const sec = Math.max(0, Math.ceil(G.left)), [name, txt] = ALARM[n.id] || ALARM[n.kind], tide = n.kind === 'tide', safe = tide ? !G.W.low[h.face] : h.lk || G.W.base[h.face] === h.team;
-  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : tide ? '#0a6fae' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = tide ? G.W.map.tide : txt; $('alYou').textContent = tide ? (safe ? 'Du bist hoch genug.' : 'Du bist zu tief: schnell nach oben!') : safe ? 'Du hast Anschluss zur Basis.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
+  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : tide ? '#0a6fae' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = tide ? G.W.map.tide : camp ? 'Dünne Wege unter freiem Himmel werden weggewaschen, dicke halten.' : txt; $('alYou').textContent = tide ? (safe ? 'Du bist hoch genug.' : 'Du bist zu tief: schnell nach oben!') : safe ? 'Du hast Anschluss zur Basis.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
   if (sec <= 5 && sec !== lastTick) snd(880, 0.1, 0.1, 'square'); lastTick = sec;
 }
 let lastBlop = 0, boomT = -99;
@@ -238,9 +279,11 @@ function events() {
     if (e.type === 'soon' && !G.alarm) toast(`Gleich: ${e.phase.title}`, '#24304f', 6000);
     if (e.type === 'result') toast(e.text, e.ok ? '#1c9a55' : '#24304f', 7000);
     if (e.type === 'distress' && e.s.team === h.team) { if (e.s === h) { snd(700, 0.25, 0.12, 'square', 1100); snd(700, 0.25, 0.12, 'square', 1100, 0.3); } else if (!(G.t - e.s.told < 15)) { e.s.told = G.t; toast(`${e.s.name} sitzt fest und ruft um Hilfe!`, COL[h.team]); snd(600, 0.2, 0.07, 'square', 900); } }
-    if (e.type === 'swept') { view.splash(e.s.p, new THREE.Vector3(0, 1, 0), '#bfeaff', 18, 1.5); if (e.s === h) { toast('Weggespült! Deine Farbe ist verloren.', '#0a6fae', 6000); snd(500, 0.7, 0.14, 'sine', 90); [0, 1, 2].forEach(i => snd(1250, 0.22, 0.07, 'sawtooth', 820, 2.4 + i * 0.3)); } else if (e.s.team === h.team) toast(`${e.s.name} wurde weggespült.`, COL[h.team]); }
+    if (e.type === 'swept') { view.splash(e.s.p, new THREE.Vector3(0, 1, 0), '#bfeaff', 18, 1.5); if (camp) { toast('Das Wasser war schneller. Weiter am letzten Farbtopf!', '#0a6fae', 6000); snd(500, 0.7, 0.14, 'sine', 90); } else if (e.s === h) { toast('Weggespült! Deine Farbe ist verloren.', '#0a6fae', 6000); snd(500, 0.7, 0.14, 'sine', 90); [0, 1, 2].forEach(i => snd(1250, 0.22, 0.07, 'sawtooth', 820, 2.4 + i * 0.3)); } else if (e.s.team === h.team) toast(`${e.s.name} wurde weggespült.`, COL[h.team]); }
     if (e.type === 'bomb') { const d = Math.hypot(e.g.x - h.p[0], e.g.z - h.p[2]); snd(1100, 0.5, d < 25 ? 0.07 : 0.03, 'sine', 240); if (!(G.t - boomT < 40)) { boomT = G.t; toast('Eine Farbbombe ist aufgetaucht!', '#24304f'); } }
-    if (e.type === 'burst' && e.g.type === 'bomb') { const d = Math.hypot(e.g.x - h.p[0], e.g.y - h.p[1], e.g.z - h.p[2]), v = Math.max(0.03, 0.22 * (1 - d / 40)); for (let i = 0; i < 4; i++) view.splash([e.g.x, e.g.y + 0.6 + i * 0.4, e.g.z], new THREE.Vector3(0, 1, 0), e.team, 22, 2.6); snd(130, 0.7, v, 'square', 30); snd(320, 0.35, v, 'sawtooth', 60); if (d < 16) view.shake = 1.2; if (d < 25 || e.team === h.team) toast(`Team ${TEAMS[e.team].name} hat eine Farbbombe gezündet!`, COL[e.team]); }
+    if (e.type === 'burst' && e.g.type === 'bomb') { const d = Math.hypot(e.g.x - h.p[0], e.g.y - h.p[1], e.g.z - h.p[2]), v = Math.max(0.03, 0.22 * (1 - d / 40)); for (let i = 0; i < 4; i++) view.splash([e.g.x, e.g.y + 0.6 + i * 0.4, e.g.z], new THREE.Vector3(0, 1, 0), e.team, 22, 2.6); snd(130, 0.7, v, 'square', 30); snd(320, 0.35, v, 'sawtooth', 60); if (d < 16) view.shake = 1.2; if (camp) toast('Bumm! Der Weg ist frei.', COL[e.team]); else if (d < 25 || e.team === h.team) toast(`Team ${TEAMS[e.team].name} hat eine Farbbombe gezündet!`, COL[e.team]); }
+    if (e.type === 'pot') { const n = new THREE.Vector3(...Sim.DIRS[G.W.dir[e.face]]); view.splash(h.p, n, h.team, 16, 1.2); toast(`Farbtopf: ${e.v} Farbe`, COL[h.team]); snd(300, 0.3, 0.12, 'sine', 900); }
+    if (e.type === 'pearl') { view.splash(h.p, new THREE.Vector3(...Sim.DIRS[G.W.dir[e.face]]), '#fff6d8', 12, 1.2); toast(`Perle ${G.gems} von ${G.pearls.length}`, '#ffb800'); tune([12, 16, 19], 0.08); }
     if (e.type === 'rescued' && e.m === h) toast(`${e.s.name} hat dich gerettet!`, COL[h.team]); if (e.type === 'full' && e.s === h) snd(500, 0.15, 0.08, 'sine', 900); if ((e.type === 'empty' || e.type === 'wall') && e.s === h) snd(150, 0.12, 0.1, 'square', 100);
     if (e.type === 'ported') view.splash(e.s.p, new THREE.Vector3(0, 1, 0), e.s.team, 16, 1.4), e.s === h && (view.snap = true);
   }
@@ -256,7 +299,7 @@ function frame(dt, raw = dt) {
     if (state === 'load') { loadT += dt; if (match.synced()) begin(); else if (loadT > 15 || game.over) { menu(); say('Einsteigen hat nicht geklappt. Vielleicht ist kein Platz mehr frei.'); return; } }
     else if (!game.human) { menu(); say('Dein Platz ist nicht mehr frei.'); return; }
   }
-  if (state === 'load') game.events.length = 0; else events(); if (game.over && (state === 'play' || state === 'pause')) { $('pause').hidden = true; finish(); } if (game.over && state === 'menu') { game = demoGame(); view.load(game); }
+  if (state === 'load') game.events.length = 0; else events(); if (game.over && (state === 'play' || state === 'pause')) { $('pause').hidden = true; camp ? levelDone() : finish(); } if (game.over && state === 'menu') { game = demoGame(); view.load(game); }
   if (film && film.g === game && !(reel && reel.p)) film.tick(); reelStep(dt); view.mix = game.over || state === 'load' ? 1 : state === 'menu' ? acc * 60 : match.role === 'host' ? match.acc * 60 : 1; view.update(dt); view.cam.updateMatrixWorld(); if (state === 'play' || state === 'pause') hud(dt); view.render();
 }
 function loop(t) { const raw = t - last || 16, dt = Math.min(0.05, raw / 1000); last = t; if (!window.__stop) { if (raw < 400) view.tuneSpeed(raw); const a = performance.now(); frame(dt, Math.min(0.1, raw / 1000)); if (raw < 400) meter(raw, performance.now() - a); } requestAnimationFrame(loop); }
@@ -275,5 +318,5 @@ try {
   if (!window.THREE) throw new Error('Die 3D-Bibliothek konnte nicht geladen werden. Bitte lade die Seite neu.');
   view = new View($('c'), set.gfx === 'sparsam'); drawGfx(); view.setQuality(set.gfx); $('soft').hidden = !view.soft; if (view.soft) $('soft').textContent = 'Dein Browser zeichnet das Spiel gerade ohne Grafikkarte, deshalb ruckelt es. Schalte in den Browser-Einstellungen unter „System“ die Grafik- oder Hardwarebeschleunigung ein und starte den Browser neu.'; menu(); $('start').disabled = false; startLabel(); requestAnimationFrame(loop); const c = Raum.cleanCode(location.hash); if (c.length === 5) room(c, true);
 } catch (e) { console.error(e); $('start').textContent = 'Geht gerade nicht'; $('err').textContent = window.THREE ? 'Dein Browser konnte die 3D-Grafik nicht starten. Aktiviere die Hardwarebeschleunigung oder probiere Chrome, Edge oder Firefox am PC.' : e.message; }
-window.__fs = { juke, get game() { return game; }, get view() { return view; }, get match() { return match; }, get link() { return link; }, get state() { return state; }, frame, start, keys };
+window.__fs = { juke, get game() { return game; }, get view() { return view; }, get match() { return match; }, get link() { return link; }, get state() { return state; }, frame, start, keys, level, openCamp };
 }

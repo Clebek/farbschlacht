@@ -4,7 +4,7 @@
 <meta name="description" content="Cartoon-Schnecken malen eine griechische Inselstadt an. Allein oder mit Freunden per Link.">
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head><body>
 <canvas id="c"></canvas>
 
@@ -18,7 +18,7 @@
   <div id="cross" hidden></div>
   <div id="tank"><div class="jar"><i id="tankFill"></i><b id="tankNum"></b></div><div><strong id="tankName"></strong><span id="tankLine"></span></div></div>
   <div id="hint"></div>
-  <div id="keys"><span><kbd>Leertaste</kbd> abgeben</span><span><kbd>Umschalt</kbd> dick malen</span><span><kbd>Q</kbd> Hilfe</span><span><kbd>R</kbd> Rückteleport</span><span><kbd>M</kbd> Überblick</span><span><kbd>J</kbd> Musik</span><span><kbd>Esc</kbd> Pause</span></div>
+  <div id="keys"><span><kbd>Leertaste</kbd> abgeben</span><span><kbd>Umschalt</kbd> dick malen</span><span class="multi"><kbd>Q</kbd> Hilfe</span><span class="multi"><kbd>R</kbd> Rückteleport</span><span class="solo"><kbd>R</kbd> zurück</span><span><kbd>M</kbd> Überblick</span><span><kbd>J</kbd> Musik</span><span><kbd>Esc</kbd> Pause</span></div>
 </div>
 
 <main id="menu">
@@ -26,6 +26,7 @@
     <h1>Farbschlacht</h1>
     <p class="lead">Deine Spur ist Straße, Vorrat und Schwachstelle zugleich. Bring Farbe in die weiße Stadt und lass dir den Rückweg nicht abschneiden.</p>
     <p id="soft" role="alert" hidden></p>
+    <button id="campBtn" disabled><b>Einführungskampagne</b><small id="campNote"></small></button>
     <fieldset id="room"><legend>Mit Freunden spielen</legend>
       <label class="nm">Dein Name <input id="name" maxlength="14" autocomplete="off" spellcheck="false"></label>
       <div id="netOff"><button id="openRoom">Raum öffnen</button><form id="codeForm"><input id="code" maxlength="5" placeholder="Code" aria-label="Raumcode" autocomplete="off" spellcheck="false"><button>Beitreten</button></form></div>
@@ -60,20 +61,24 @@
 
 <pre id="meter" hidden></pre>
 <div id="load" class="sheet" hidden><div><h2>Du steigst ein …</h2><p id="loadTxt">Die bemalte Stadt wird übertragen.</p><button id="cancel">Abbrechen</button></div></div>
-<div id="pause" class="sheet" hidden><div><h2 id="pauseH">Pause</h2><p id="pauseTxt" hidden>Die Partie läuft für die anderen weiter.</p><p>Grafik</p><div class="pick gfx"></div><p class="gfxNote" hidden>Ganz wirksam wird die Stufe, wenn du die Seite neu lädst.</p><button class="songBtn"></button><button id="resume" class="big">Weiter</button><button id="quit">Partie beenden</button></div></div>
+<div id="pause" class="sheet" hidden><div><h2 id="pauseH">Pause</h2><p id="pauseTxt" hidden>Die Partie läuft für die anderen weiter.</p><p>Grafik</p><div class="pick gfx"></div><p class="gfxNote" hidden>Ganz wirksam wird die Stufe, wenn du die Seite neu lädst.</p><button class="songBtn"></button><button id="resume" class="big">Weiter</button><button id="redo" hidden>Level neu starten</button><button id="quit">Partie beenden</button></div></div>
 <div id="music" class="sheet" role="dialog" aria-labelledby="musicH" hidden><div><h2 id="musicH">Musik</h2><div class="pick" id="songs"></div><label class="vol">Lautstärke <input id="vol" type="range" min="0" max="100" step="5"><output></output></label><p id="songNow" role="status"></p><button id="musicOk" class="big">Fertig</button></div></div>
+<div id="camp" class="sheet" role="dialog" aria-labelledby="campH" hidden><div><div class="top"><h2 id="campH">Einführungskampagne</h2><span id="campSum"></span><button id="campX">Zurück</button></div><div id="levels"></div><div id="brief"></div></div></div>
+<div id="campEnd" class="sheet" role="dialog" aria-labelledby="ceH" hidden><div><h2 id="ceH"></h2><div id="ceStars"></div><p id="ceNote"></p><button id="ceNext" class="big">Nächstes Level</button><button id="ceAgain">Noch einmal</button><button id="ceList">Alle Level</button></div></div>
 <div id="end" hidden><h2 id="endTitle"></h2><div id="endRows"></div><p id="endNote"></p><button id="again" class="big">Weiter</button><button id="replay">Zeitraffer noch einmal</button></div>
 <div id="winner" hidden></div>
 <div id="reel" hidden><b>So wurde die Insel bunt</b><span id="reelTxt"></span><div id="reelBar"></div><button id="skip">Überspringen</button></div>
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/peerjs.min.js"></script>
-<script src="karten.js?v=12"></script>
-<script src="sim.js?v=12"></script>
-<script src="film.js?v=12"></script>
-<script src="net.js?v=12"></script>
-<script src="link.js?v=12"></script>
-<script src="view.js?v=12"></script>
-<script src="music.js?v=12"></script>
-<script src="main.js?v=12"></script>
+<script src="karten.js?v=13"></script>
+<script src="sim.js?v=13"></script>
+<script src="level.js?v=13"></script>
+<script src="kampagne.js?v=13"></script>
+<script src="film.js?v=13"></script>
+<script src="net.js?v=13"></script>
+<script src="link.js?v=13"></script>
+<script src="view.js?v=13"></script>
+<script src="music.js?v=13"></script>
+<script src="main.js?v=13"></script>
 </body></html>

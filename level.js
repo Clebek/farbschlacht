@@ -1,3 +1,6 @@
+// Farbschlacht: die Level der Einführungskampagne. Aufbau der Angaben siehe kampagne.js.
+// Das Programm liest dieselbe Datei: alles zwischen den beiden einzeln stehenden Klammern ist reines JSON.
+globalThis.Levels =
 [
 {"id":"spur","title":"Erste Spur","role":"all","learn":"Kriechen, malen, nachtanken",
  "text":"Bring Farbe zur Kuppel auf dem hinteren Turm.",
@@ -119,3 +122,4 @@
   [0,16,0,5,"[Leertaste] halten und den Leuchtturm füllen!"]],
  "star":["time",240]}
 ]
+;if (typeof module !== 'undefined' && module.exports) module.exports = globalThis.Levels;

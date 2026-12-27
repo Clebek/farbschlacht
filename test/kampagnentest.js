@@ -1,6 +1,6 @@
 // Spielt alle Level der Kampagne automatisch durch: node test/kampagnentest.js [level] [rolle]
 // Prüft, dass jedes Level zu schaffen und jede Perle erreichbar ist, und nennt Farbe und Zeit für den dritten Stern.
-const { Solo } = require('../kampagne.js'), Sim = require('../sim.js'), LEVELS = require('../level.json'), { DIRS, TANG } = Sim, DT = 1 / 60;
+const { Solo } = require('../kampagne.js'), Sim = require('../sim.js'), LEVELS = require('../level.js'), { DIRS, TANG } = Sim, DT = 1 / 60;
 const ROUTE = { // Reihenfolge der Anlaufpunkte: p Farbtopf, b Bombe, g Ziel, o Perle, h Basis; ein Kleinbuchstabe t davor heißt: dabei dick malen
   spur: ['g', 'h', 'g'], kopf: ['p0', 'p1', 'g'], flut: ['p0', 'p1', 'g'], fremd: ['p0', 'p1', 'g'], bombe: ['b0', 'b1', 'p0', 'b2', 'p1', 'g'],
   fracht: ['p0', 'g', 'h', 'g', 'h', 'g', 'h', 'g'], regen: ['tg', 'h', 'tg', 'h', 'tg', 'h', 'tg', 'h', 'tg'], hitze: ['g'], turm: ['p0', 'b0', 'p1', 'g', 'h', 'g', 'h', 'g', 'h', 'g', 'h', 'g', 'h', 'g'] };
