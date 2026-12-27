@@ -1,5 +1,5 @@
 // Lässt Teams aus nur einer Rolle gegen gemischte Teams spielen (alle Kerne, je Rolle auf jedem Startplatz gleich oft).
-// node test/rollentest.js [Runden] [Rollenwerte-JSON] [Regeln-JSON]; ONLY=scout testet nur eine Rolle
+// node test/rollentest.js [Runden] [Rollenwerte-JSON] [Regeln-JSON]; ONLY=scout testet nur eine Rolle, KARTE=atoll eine andere Karte (karten.js)
 // SPERRE=1 bemalt zum Finale die ganze Stadt mit dicken fremden Flicken: Das Finale muss trotzdem enden
 const { Worker, isMainThread, workerData, parentPort } = require('worker_threads'), S = require('../sim.js'), R = Object.keys(S.ROLES), MIX = ['tank', 'scout', 'mason'];
 if (isMainThread) {
@@ -18,7 +18,7 @@ if (isMainThread) {
 } else {
   if (workerData.rj) { const o = JSON.parse(workerData.rj); for (const k in o) Object.assign(S.ROLES[k], o[k]); }
   parentPort.on('message', j => {
-    const g = new S.Game({ seed: 7, run: j.run, team: -1, comp: j.c, rules: j.rules }), W = g.W, st = S.ALL.map(() => ({ d: 0, p: 0, give: 0, own: 0, cov: 0 })); let mixn = 0, light = 0, shell = 0, spring = 0, low = 0, hi = 0, dk = 0, tot = 0, n = 0; const hr = {};
+    const g = new S.Game({ seed: 7, run: j.run, team: -1, comp: j.c, rules: { ...j.rules, map: process.env.KARTE || 'insel' } }), W = g.W, st = S.ALL.map(() => ({ d: 0, p: 0, give: 0, own: 0, cov: 0 })); let mixn = 0, light = 0, shell = 0, spring = 0, low = 0, hi = 0, dk = 0, tot = 0, n = 0; const hr = {};
     let fin = null; while (!g.over && g.t < 1500) { if (!fin && g.phase.id === 'final') { if (process.env.SPERRE) for (let f = 0; f < W.nF; f++) if (W.base[f] < 0) for (let q = f * S.SS; q < f * S.SS + S.SS; q++) g.put(q, f, (W.F[f][0] >> 2) + (W.F[f][2] >> 2) & 3, 255, 3); fin = { t: g.t, lead: g.score.indexOf(Math.max(...g.score)), a: g.W.goals[0].amt.slice() }; }
       g.step(1 / 30);
       for (const e of g.events) { if (e.type === 'distress') st[e.s.team].d++; if (e.type === 'ported') st[e.s.team].p++; if (e.type === 'done' && e.g.type === 'amph') mixn++; if (e.type === 'done' && e.g.type === 'light') light++; if (e.type === 'done' && e.g.type === 'shell') shell++; if (e.type === 'done' && e.g.type === 'spring') spring++; if (e.type === 'done' && e.g.team >= 0) st[e.g.team].own++; }

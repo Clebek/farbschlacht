@@ -9,18 +9,23 @@ const SL = [
   ['teamSize', 'Schnecken pro Team', 2, 4, 1], ['tank', 'Farbspeicher', 20, 80, 5], ['speed', 'Tempo', 3, 8, 0.5], ['enemySpeed', 'Tempo der Gegner', 0.5, 1.3, 0.05],
   ['time', 'Dauer der Events', 0.5, 2, 0.1], ['need', 'Farbbedarf der Ziele', 0.5, 2, 0.1], ['o1', 'Dünne Spur übermalen', 1, 10, 1], ['o2', 'Mittlere Spur übermalen', 1, 12, 1], ['o3', 'Dicke Spur übermalen', 1, 25, 1]];
 const DEF = { name: ['Mira', 'Theo', 'Nikos', 'Lola', 'Pelle', 'Juno'][Math.random() * 6 | 0], team: 3, role: 'all', teamSize: 3, tank: 40, speed: 5, enemySpeed: 0.95, time: 1, need: 1, gfx: 'auto', o1: 3, o2: 6, o3: 9 };
-let set = { ...DEF }; try { const old = JSON.parse(localStorage.getItem('farbschlacht2') || '{}'); set = { ...DEF, ...(old.name ? { name: old.name } : {}), ...JSON.parse(localStorage.getItem('farbschlacht3') || '{}') }; } catch (e) {}
+let set = { ...DEF, map: 'insel' }; try { const old = JSON.parse(localStorage.getItem('farbschlacht2') || '{}'); set = { ...set, ...(old.name ? { name: old.name } : {}), ...JSON.parse(localStorage.getItem('farbschlacht3') || '{}') }; } catch (e) {}
+if (!Karten.own(set.map)) set.map = 'insel';
 const save = () => { try { localStorage.setItem('farbschlacht3', JSON.stringify(set)); } catch (e) {} };
 function drawMenu() {
   $('teams').innerHTML = TEAMS.map((t, i) => `<button data-t="${i}" style="--t:var(--${t.key})" aria-pressed="${set.team === i}">${t.name}</button>`).join('');
   $('roles').innerHTML = Object.entries(ROLES).map(([k, r]) => `<button data-r="${k}" aria-pressed="${set.role === k}">${r.name}<small>${r.info}</small></button>`).join('');
+  drawMaps();
   $('sliders').innerHTML = SL.map(([k, n, a, b, s]) => `<label>${n}<input id="s-${k}" type="range" min="${a}" max="${b}" step="${s}" value="${set[k]}"><output>${set[k]}</output></label>`).join('');
   $('overTxt').textContent = [set.o1, set.o2, set.o3].join(', ').replace(/, (\d+)$/, ' oder $1');
 }
+function drawMaps() { $('maps').innerHTML = Karten.LIST.map(k => `<button data-k="${k.id}" aria-pressed="${set.map === k.id}">${k.name}<small>${k.info}</small></button>`).join(''); $('mapNote').hidden = !link; }
+function showMap() { save(); drawMaps(); if (state === 'menu' && view && game.W.map.id !== set.map) { game = demoGame(); view.load(game); } } // die gewählte Karte dreht sich hinter dem Menü
+$('maps').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === set.map) return; if (link && match) match.pickMap(b.dataset.k); else set.map = b.dataset.k; showMap(); };
 $('teams').onclick = e => { const b = e.target.closest('button'); if (b) { set.team = +b.dataset.t; save(); drawMenu(); } };
 $('roles').onclick = e => { const b = e.target.closest('button'); if (b) { set.role = b.dataset.r; save(); drawMenu(); } };
 $('sliders').oninput = e => { set[e.target.id.slice(2)] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; $('overTxt').textContent = `${set.o1}, ${set.o2} oder ${set.o3}`; save(); };
-$('reset').onclick = () => { set = { ...DEF, name: set.name, team: set.team, role: set.role, gfx: set.gfx }; save(); drawMenu(); };
+$('reset').onclick = () => { set = { ...DEF, name: set.name, team: set.team, role: set.role, gfx: set.gfx, map: set.map }; save(); drawMenu(); };
 
 // ---------- Ton ----------
 let ac; const snd = (f, d = 0.12, v = 0.12, type = 'sine', to = f, delay = 0) => {
@@ -31,7 +36,7 @@ const tune = (n, v = 0.1, ty = 'triangle') => n.forEach((m, i) => snd(262 * 2 **
 
 // ---------- Start, Pause, Ende ----------
 const demoGame = () => new Game({ seed: 7, run: Date.now() % 1e6, team: -1, rules: rules() });
-const rules = () => ({ teamSize: set.teamSize, tank: set.tank, speed: set.speed, enemySpeed: set.enemySpeed, time: set.time, need: set.need, over: [0, set.o1, set.o2, set.o3] });
+const rules = () => ({ teamSize: set.teamSize, tank: set.tank, speed: set.speed, enemySpeed: set.enemySpeed, time: set.time, need: set.need, over: [0, set.o1, set.o2, set.o3], map: set.map });
 const lock = () => { try { const p = $('c').requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} };
 const shared = () => !!link && link.peers().size > 0;
 function newMatch() { match = new Net.Match(link || Net.solo(), set); match.on.seat = (s, name) => { if (!view || view.game !== match.game) return; if (!name) view.redo(s); if (s === game.human) { view.snap = true; $('hud').style.setProperty('--t', COL[s.team]); } if (state !== 'menu') buildHud(); }; }
@@ -56,17 +61,17 @@ const NETERR = { nobody: 'Diesen Raum gibt es nicht. Stimmt der Code?', full: 'D
 const say = t => { $('netMsg').textContent = t; };
 async function room(code, create) {
   if (link) leaveRoom(); const my = ++joining, l = Raum.makeLink(); say('Verbinde …'); $('netOff').hidden = true;
-  try { await l.enter(code, create); if (my !== joining) return l.close(); link = l; newMatch(); skip = new Set(); roomT = 0; try { history.replaceState(null, '', '#' + code); } catch (e) {} $('codeTxt').textContent = code; $('netOn').hidden = false; say(''); whoTxt = ''; lobbyT = 0; match.push(); }
+  try { await l.enter(code, create); if (my !== joining) return l.close(); link = l; newMatch(); match.mapN = create ? 1 : 0; drawMaps(); skip = new Set(); roomT = 0; try { history.replaceState(null, '', '#' + code); } catch (e) {} $('codeTxt').textContent = code; $('netOn').hidden = false; say(''); whoTxt = ''; lobbyT = 0; match.push(); }
   catch (e) { if (e && e.type === 'blocked' && my === joining) { say('Die Verbindung klappt nicht. Ich prüfe, woran es liegt …'); const w = await l.probe(); e = { type: 'blocked', text: w.relay ? 'Der Raum antwortet nicht. Hat jemand die Seite dort noch offen? Sonst öffnet einen neuen Raum. (Prüfung: Ausweichweg erreichbar)' : `Dein Netz lässt die Verbindung nicht zu. Schalte ein VPN aus oder probier ein anderes Netz. (Prüfung: Ausweichweg nicht erreichbar, eigene Adresse ${w.stun ? '' : 'nicht '}erkannt)` }; } l.close(); if (my !== joining) return; $('netOff').hidden = false; say(e && e.text || NETERR[e && e.type] || 'Der Vermittlungsdienst ist gerade nicht erreichbar. Versuch es gleich noch einmal.'); console.warn('Raum:', e && e.type); }
 }
-function leaveRoom() { joining++; if (match && match.game) match.leave(); if (link) { const l = link; setTimeout(() => l.close(), 300); } link = null; match = null; $('netOn').hidden = true; $('netOff').hidden = false; say(''); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} startLabel(); }
+function leaveRoom() { joining++; if (match && match.game) match.leave(); if (link) { const l = link; setTimeout(() => l.close(), 300); } link = null; match = null; $('netOn').hidden = true; $('netOff').hidden = false; say(''); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} startLabel(); drawMaps(); }
 $('openRoom').onclick = () => room(Raum.newCode(), true); $('exitRoom').onclick = leaveRoom;
 $('codeForm').onsubmit = e => { e.preventDefault(); const c = Raum.cleanCode($('code').value); if (c.length < 5) return say('Der Code hat fünf Zeichen.'); room(c, false); };
 $('copy').onclick = async () => { const u = location.origin + location.pathname + '#' + link.code; try { await navigator.clipboard.writeText(u); say('Link kopiert. Schick ihn an deine Mitspieler.'); } catch (e) { say('Kopieren ging nicht. Der Link: ' + u); } };
 $('name').value = set.name; $('name').oninput = e => { set.name = Net.cleanName(e.target.value); save(); };
 function startLabel() { const r = link && match && match.running(); $('start').textContent = !link ? 'Allein spielen' : r ? 'Einsteigen' : 'Partie starten'; return r; }
 function lobby(dt) { // Liste der Anwesenden; beginnt jemand eine Partie, geht es für alle los
-  if (!link) return; roomT += dt; if ((lobbyT -= dt) > 0) return; lobbyT = 0.2; const r = startLabel(); if (roomT < 2 && r) skip.add(r.h.g); if (r && !skip.has(r.h.g) && match.visible) return enter(r);
+  if (!link) return; roomT += dt; if ((lobbyT -= dt) > 0) return; lobbyT = 0.2; if (match.agreeMap()) showMap(); const r = startLabel(); if (roomT < 2 && r) skip.add(r.h.g); if (r && !skip.has(r.h.g) && match.visible) return enter(r);
   const l = match.players(), k = JSON.stringify(l); if (k === whoTxt) return; whoTxt = k; $('who').replaceChildren(...l.map(p => { const li = document.createElement('li'); li.style.setProperty('--t', COL[p.team]); li.className = p.away ? 'off' : ''; li.textContent = `${p.name}${p.me ? ' (du)' : ''}, ${ROLES[p.role].name}${p.away ? ', abwesend' : p.playing ? ', spielt' : ''}`; return li; }));
 }
 function finish() {
@@ -161,7 +166,7 @@ function hint() {
   if (h.blocked > 0) return h.bwhy === 'dry' ? 'Zu trocken! In der Mittagshitze geht es nur auf eurer eigenen Spur weiter.' : h.bwhy === 'foreign' ? 'Gesperrt! Zum Übermalen fehlt dir Farbe.' : 'Zu wenig Farbe für neue Wege. Hol Nachschub an der Basis.';
   if (h.slow > 0) return `Du übermalst eine ${['', 'dünne', 'mittlere', 'dicke'][h.wallLev || 1]} fremde Spur. Das kostet ${G.R.over[h.wallLev || 1]}-mal so viel Farbe.`;
   if (tut === 0) return '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> zum Kriechen, Maus zum Umsehen';
-  if (tut === 1) return 'Kriech einen Turm hoch: Über die Brücken kommst du auf den Hügel und den anderen aus dem Weg.';
+  if (tut === 1) return G.W.map.tip;
   if (tut === 2) return 'Bring Farbe zu einer Kuppel mit eurer Fahne. Sie stehen drüben bei den anderen.';
   if (tut === 3) return 'Tipp: Fremde Farbe sperrt. Mit <kbd>Umschalt</kbd> wird deine Spur dicker und schwerer zu übermalen.';
   return '';
@@ -191,11 +196,11 @@ function hud(dt) {
 }
 // Vorwarnung mit Countdown: Was kommt, und sitze ich dann fest?
 let lastTick = 0;
-const ALARM = { heat: ['Mittagshitze', 'Dann hält keine neue Farbe. Schließt Lücken und bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen. Geht nach Hause oder bleibt auf dicken Spuren.'], tide: ['Flut', 'Strand, Grotten und Tunnel laufen voll. Wer unten bleibt, wird ins Meer gespült!'], storm: ['Unwetter', 'Nur ein voller Leuchtturm hält es auf. Es wäscht auch starke Wege weg.'] };
+const ALARM = { heat: ['Mittagshitze', 'Dann hält keine neue Farbe. Schließt Lücken und bleibt auf eurer Spur!'], rain: ['Regenguss', 'Dünne Wege werden weggewaschen. Geht nach Hause oder bleibt auf dicken Spuren.'], tide: ['Flut'], storm: ['Unwetter', 'Nur ein voller Leuchtturm hält es auf. Es wäscht auch starke Wege weg.'] };
 function alarm(G, h) {
   const n = G.alarm, on = !!n && G.left <= Sim.WARN && !(n.id === 'storm' && G.W.goals[0].done), box = $('alarm'); if (box.hidden === on) box.hidden = !on; $('hud').classList.toggle('warn', on); if (!on) return;
   const sec = Math.max(0, Math.ceil(G.left)), [name, txt] = ALARM[n.id] || ALARM[n.kind], tide = n.kind === 'tide', safe = tide ? !G.W.low[h.face] : h.lk || G.W.base[h.face] === h.team;
-  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : tide ? '#0a6fae' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = txt; $('alYou').textContent = tide ? (safe ? 'Du bist hoch genug.' : 'Du bist zu tief: schnell nach oben!') : safe ? 'Du hast Anschluss zur Basis.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
+  box.className = n.kind; $('hud').style.setProperty('--w', n.kind === 'heat' ? '#ff8a00' : tide ? '#0a6fae' : '#3d5a8c'); $('alHead').textContent = `${name} in ${sec} s`; $('alText').textContent = tide ? G.W.map.tide : txt; $('alYou').textContent = tide ? (safe ? 'Du bist hoch genug.' : 'Du bist zu tief: schnell nach oben!') : safe ? 'Du hast Anschluss zur Basis.' : 'Du bist abgeschnitten!'; $('alYou').classList.toggle('bad', !safe);
   if (sec <= 5 && sec !== lastTick) snd(880, 0.1, 0.1, 'square'); lastTick = sec;
 }
 let lastBlop = 0, boomT = -99;

@@ -31,7 +31,7 @@ class View {
     const hemi = new T.HemisphereLight(0xffffff, 0xcfe2ff, 1.75); s.add(hemi); this.hemi = hemi;
     const sun = this.sun = new T.DirectionalLight(0xfff1d8, 2.1); sun.position.set(Sim.MID + 26 * Sim.K, 44 * Sim.K, Sim.MID + 18 * Sim.K); sun.target.position.set(Sim.MID, 5, Sim.MID); s.add(sun, sun.target);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const c = sun.shadow.camera; c.left = c.bottom = -36 * Sim.K; c.right = c.top = 36 * Sim.K; c.near = 5; c.far = 110 * Sim.K; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
-    this.makeSky(s); this.makeSea(s); this.makeCity(s, W);
+    this.makeSky(s); this.makeSea(s, W); this.makeCity(s, W);
     this.goals = W.goals.map(g => this.makeGoal(s, g)); this.block = this.goals.map(v => [v.o, v.h]); W.bases.forEach(b => this.makeBase(s, b));
     this.snails = game.snails.map(x => this.makeSnail(s, x));
     this.makeDrops(s); this.makeRain(s); this.makePalms(s, W);
@@ -48,15 +48,26 @@ class View {
         c=mix(c,mix(vec3(1.),vec3(.55,.6,.7),d),cl);c=mix(c,vec3(.42,.49,.6),d*.7);c=mix(c,mix(vec3(1.,.86,.55),vec3(1.,.66,.30),smoothstep(0.,.8,y)),o*.62);float su=dot(p,normalize(vec3(26.,44.,18.)));c=mix(c,vec3(1.,.97,.8),smoothstep(.985-.03*o,.99-.028*o,su));gl_FragColor=vec4(c,1.);}` });
     this.skyMat = m; const o = new T.Mesh(new T.SphereGeometry(190, 24, 16), m); o.position.set(Sim.MID, 0, Sim.MID); s.add(o);
   }
-  makeSea(s) {
-    const m = this.seaMat = new T.ShaderMaterial({ fog: false, uniforms: { t: { value: 0 }, d: { value: 0 }, m: { value: Sim.MID }, sh: { value: Sim.SHORE } },
+  // Abstand zur Küste je Meter, für Brandung und Farbe des Wassers. Rot: bei Ebbe, Grün: bei Flut
+  coast(W) {
+    const n = 128, o = Sim.MID - n / 2, d = new Uint8Array(n * n * 2), far = 31;
+    [0, 5].forEach((y, c) => {
+      const row = new Float32Array(n * n).fill(far);
+      for (let z = 0; z < n; z++) { let k = far; for (let x = 0; x < n; x++) { k = W.solid(x + o, y, z + o) ? 0 : k + 1; row[z * n + x] = Math.min(far, k); } k = far; for (let x = n - 1; x >= 0; x--) { k = W.solid(x + o, y, z + o) ? 0 : k + 1; if (k < row[z * n + x]) row[z * n + x] = k; } }
+      for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { let m = far * far; for (let j = Math.max(0, z - far); j <= Math.min(n - 1, z + far); j++) m = Math.min(m, row[j * n + x] ** 2 + (j - z) ** 2); d[(z * n + x) * 2 + c] = Math.min(far, Math.sqrt(m)) * 8; }
+    });
+    const t = new T.DataTexture(d, n, n, T.RGFormat); t.magFilter = t.minFilter = T.LinearFilter; t.needsUpdate = true; return t;
+  }
+  makeSea(s, W) {
+    if (this.shore) this.shore.dispose(); this.shore = this.coast(W);
+    const m = this.seaMat = new T.ShaderMaterial({ fog: false, uniforms: { t: { value: 0 }, d: { value: 0 }, m: { value: Sim.MID }, sh: { value: 0 }, co: { value: this.shore } },
       vertexShader: 'varying vec3 w;void main(){w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 w;uniform float t,d,m,sh;
-        void main(){vec2 q=w.xz-m;float r=length(q),a=atan(q.y,q.x);float shore=sh+.5*sin(a*8.);
-        vec3 c=mix(vec3(.24,.83,.83),vec3(.03,.42,.72),smoothstep(shore-1.,shore+16.,r));
+      fragmentShader: `varying vec3 w;uniform float t,d,m,sh;uniform sampler2D co;
+        void main(){vec2 q=w.xz-m;float r=length(q),e=0.;vec2 k=texture2D(co,(q+64.5)/128.).rg*31.875;e=mix(k.x,k.y,sh)-.5;
+        vec3 c=mix(vec3(.24,.83,.83),vec3(.03,.42,.72),smoothstep(-1.,16.,e));
         float wv=sin(w.x*.9+sin(w.z*.6+t)*1.6+t*.8)*sin(w.z*1.1+sin(w.x*.5-t*.7)*1.5);
         c=mix(c,vec3(.75,.97,.98),smoothstep(.9,.97,wv)*.7*(1.-smoothstep(50.,110.,r)));
-        float f=r-shore+.35*sin(a*37.+t)+.25*sin(a*61.-t*1.3);c=mix(c,vec3(1.),(1.-smoothstep(.75,.95,abs(f-.6-.35*sin(t*.9))))*.85);
+        float f=e+.35*sin((w.x+w.z)*1.1+t)+.25*sin((w.x-w.z)*1.7-t*1.3);c=mix(c,vec3(1.),(1.-smoothstep(.75,.95,abs(f-.6-.35*sin(t*.9))))*.85);
         c=mix(c,vec3(.75,.93,.97),smoothstep(70.,185.,r));c=mix(c,c*vec3(.55,.62,.7),d);gl_FragColor=vec4(c,1.);}` });
     const g = new T.CircleGeometry(188, 48); g.rotateX(-Math.PI / 2); g.translate(Sim.MID, 0, Sim.MID); this.sea = new T.Mesh(g, m); s.add(this.sea); this.seaY = Sim.EBB;
   }
@@ -86,7 +97,7 @@ class View {
     // Farbtextur: 9x9 Messpunkte je Feld (Team, Deckung, Stärke)
     const S = Sim.S; this.per = Math.floor(1024 / S); this.th = Math.ceil(W.nF / this.per) * S; this.tdata = new Uint8Array(1024 * this.th * 4);
     this.ptex = new T.DataTexture(this.tdata, 1024, this.th); this.ptex.needsUpdate = true; this.todo = new Set();
-    const U = this.U = { uT: { value: this.ptex }, uW: { value: this.per }, uHeat: { value: 0 }, uC: { value: COL.map(C) }, uPl: { value: V(0, 0, 0) }, uUp: { value: V(0, 1, 0) }, uHole: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uSea: { value: Sim.EBB } };
+    const U = this.U = { uT: { value: this.ptex }, uW: { value: this.per }, uHeat: { value: 0 }, uC: { value: COL.map(C) }, uPl: { value: V(0, 0, 0) }, uUp: { value: V(0, 1, 0) }, uHole: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uSea: { value: Sim.EBB }, uTint: { value: new T.Vector3(...W.map.tint) } };
     const m = new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide, shadowSide: T.BackSide });
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
@@ -95,7 +106,7 @@ class View {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAo=aAo;vP=aP;vId=aId;vDc=aDc;vAx=aAx;vW=(modelMatrix*vec4(position,1.)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying float vAo;varying vec2 vP;varying vec3 vW;flat varying float vId,vDc,vAx;
-        uniform sampler2D uT;uniform float uW,uHole,uTime,uWet,uHeat,uSea;uniform vec3 uC[4],uPl,uUp;
+        uniform sampler2D uT;uniform float uW,uHole,uTime,uWet,uHeat,uSea;uniform vec3 uC[4],uPl,uUp,uTint;
         float h3(vec3 q){q=fract(q*.1031);q+=dot(q,q.zyx+31.32);return fract((q.x+q.y)*q.z);}
         #ifdef SPAR
         float n3(vec3 q){return .5+.5*sin(q.x*2.1+1.3*sin(q.z*1.7))*sin(q.y*1.9+q.z*1.3+1.1*sin(q.x*1.5));}
@@ -129,7 +140,7 @@ ${HOLE}
           cut=1.-smoothstep(-.01,.02,bx);float fr=1.-smoothstep(.02,.045,abs(bx));
           if(vDc<1.5)fr=max(fr,(1.-smoothstep(.015,.03,min(abs(q.x),abs(q.y-.04))))*cut);
           col=mix(col,vec3(.70,.78,.90),cut);ink=max(ink,fr*.9);}
-        col=mix(col,vec3(.60,.68,.82),ink*.75);
+        col=mix(col,vec3(.60,.68,.82),ink*.75);col*=uTint;
         // Farbe: vier Messpunkte mischen; so entsteht eine weiche Kante genau entlang der Spur
         vec2 tp=clamp(vP,0.,.9999)*8.,ti=floor(tp),tf=tp-ti;float fy=floor((vId+.5)/uW);ivec2 org=ivec2(int(vId-fy*uW+.5)*9,int(fy)*9)+ivec2(ti);
         vec4 cv=vec4(0.),lv=vec4(0.);
@@ -381,7 +392,7 @@ ${HOLE}
   update(dt) {
     const g = this.game, W = g.W, t = this.time += dt, U = this.U; U.uTime.value = t; this.seaMat.uniforms.t.value = t;
     if (g.over) g.animate(dt);
-    const sy = this.film ? (Sim.PHASES[this.film.pi] && Sim.PHASES[this.film.pi].tide ? Sim.FLOOD : Sim.EBB) : g.over ? Sim.EBB : g.sea; this.seaY += (sy - this.seaY) * (1 - Math.exp(-(this.film ? 3 : 5) * dt)); this.sea.position.y = this.seaY + 0.03 * Math.sin(t * 1.1); U.uSea.value = this.seaY; this.seaMat.uniforms.sh.value = Sim.SHORE + (Sim.LAND - Sim.SHORE) * Math.min(1, Math.max(0, (this.seaY - 0.8) / 0.4));
+    const sy = this.film ? (Sim.PHASES[this.film.pi] && Sim.PHASES[this.film.pi].tide ? Sim.FLOOD : Sim.EBB) : g.over ? Sim.EBB : g.sea; this.seaY += (sy - this.seaY) * (1 - Math.exp(-(this.film ? 3 : 5) * dt)); this.sea.position.y = this.seaY + 0.03 * Math.sin(t * 1.1); U.uSea.value = this.seaY; this.seaMat.uniforms.sh.value = Math.min(1, Math.max(0, (this.seaY - 0.8) / 0.4));
     const fk = this.film && this.film.kind; // Wetter im Zeitraffer
     if (this.film) g.dirty.clear(); else if (g.dirty.size) { for (const f of g.dirty) this.put(f); g.dirty.clear(); }
     const wet = fk ? (fk === 'rain' ? 1 : 0) : !g.over && g.phase.kind === 'rain' ? 1 : !g.over && g.phase.id === 'light' ? 0.45 : 0; const al = g.alarm, pre = al ? Math.min(1, Math.max(0, 1 - g.left / Sim.WARN) * 1.6) : 0, ease = 1 - Math.exp(-1.5 * dt); this.pRain = (this.pRain || 0) + ((al && al.kind === 'rain' ? pre : 0) - (this.pRain || 0)) * ease; this.pHeat = (this.pHeat || 0) + ((al && al.kind === 'heat' ? pre : 0) - (this.pHeat || 0)) * ease; // Wolken ziehen auf oder das Licht wird glühend

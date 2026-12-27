@@ -20,7 +20,7 @@ h1{font-size:clamp(40px,5.2vw,68px);text-shadow:0 5px 0 var(--ink)}
 .lead{margin:0;font-size:17px;max-width:44ch}
 fieldset{border:0;margin:0;padding:0}legend{font:400 18px var(--big);padding:0;margin-bottom:8px}
 .pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
-#teams{grid-template-columns:repeat(4,minmax(0,1fr))}#roles{grid-template-columns:repeat(2,minmax(0,1fr))}
+#teams{grid-template-columns:repeat(4,minmax(0,1fr))}#roles,#maps{grid-template-columns:repeat(2,minmax(0,1fr))}#mapNote{margin:8px 0 0;font-size:14px}
 .pick button{text-align:left;padding:8px 12px;line-height:1.25}.pick small{display:block;font-weight:600;font-size:13.5px}
 .pick button[aria-pressed=true]{background:var(--ink);color:#fff;box-shadow:0 0 0 4px #fff}
 #teams button{color:var(--ink);background:var(--t);text-align:center}#teams button[aria-pressed=true]{box-shadow:0 0 0 4px #fff,0 0 0 8px var(--ink)}
