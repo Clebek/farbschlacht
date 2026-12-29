@@ -2,6 +2,8 @@
 
 Cartoon-Schnecken malen eine griechische Inselstadt an, allein oder gemeinsam im Browser: am PC mit Tastatur und Maus, auf Handy und Tablet mit den Fingern.
 
+Wer mitarbeiten möchte: [Spielregeln und Entscheidungen](docs/spielregeln-und-entscheidungen.md) erklärt, wie das Spiel funktioniert, was festgelegt ist und was noch offen ist.
+
 ## Gemeinsam spielen
 1. Name eintragen und **Raum öffnen**.
 2. **Einladungslink kopieren** und verschicken, oder den fünfstelligen Code durchgeben.
