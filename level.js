@@ -8,7 +8,7 @@ globalThis.Levels =
  "base":[-8,4,0],"start":[-6,3,0,"u","e"],"goals":[],
  "pearls":[[-1,3,0,"u"],[5,3,-6,"u"],[10,3,1,"u"],[5,3,7,"u"],[-5,3,6,"u"]],
  "says":[["start","[W] [A] [S] [D] zum Kriechen, die Maus dreht die Kamera. Hol dir die erste Perle geradeaus!"],
-  ["pearls 1","Auf weißem Boden verbraucht jeder Schritt Farbe. Links unten siehst du, wie viel noch in deinem Speicher ist."],
+  ["pearls 1","Auf weißem Boden verbraucht jeder Schritt Farbe. Links am Rand siehst du, wie viel noch in deinem Speicher ist."],
   ["empty","Speicher leer! Über Weiß kommst du jetzt nicht mehr. Auf deiner eigenen Spur geht es aber immer: Folge ihr zurück zum Brunnen in deiner Basis."],
   ["full","Wieder voll! Am Brunnen füllst du dich jederzeit auf. Auf deiner alten Spur kriechst du gratis und schneller. Hol dir die restlichen Perlen."]]},
 
