@@ -204,7 +204,7 @@ class Quelle extends Solo {
     if (g && !g.dry && !g.done && !this.ready) return this.drops.some(d => !d.used) ? 'Der Brunnen wartet noch auf Tropfen. Sammle erst alle ein.' : 'Der Brunnen wird bewacht. Setz zuerst alle Wächterinnen fest.';
     if (g && g.reach && this.L.all && this.ready) return 'Gleich geschafft! Alle Schnecken müssen zum Brunnen. [Wechseln] holt die nächste.';
     if (!(g && !g.reach && this.accepts(g, h.team) > 0) && this.crew.length > 1 && h.tank > 1 && this.crew.some(o => o !== h && o.free && o.tank < o.cap * 0.5 && this.near(o, h, 2.2)) && !(this.tipT > 0)) return '[Leertaste] halten: Farbe abgeben. [Wechseln] steuert die andere Schnecke.';
-    return super.hint();
+    return super.hint().replace('zum letzten Farbtopf', this.falls || this.pots.some(p => p.used) ? 'zum letzten Eimer' : 'zum Anfang').replaceAll('zur Basis', 'zum Brunnen');
   }
   labels() { // [Name, Ort, Text, Klasse, Farbe (Team oder Wert), auch außerhalb des Bilds zeigen]
     const o = [], h = this.human, P = this.pos(h), up = (f, k) => { const c = this.spotAt(f), n = this.normal(f); return [c[0] + n[0] * k, c[1] + (n[1] < -0.5 ? -k - 0.3 : n[1] * k), c[2] + n[2] * k]; }, n = this.drops.filter(d => !d.used).length;

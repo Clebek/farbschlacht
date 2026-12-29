@@ -37,8 +37,8 @@ function trap(G, n, log) { // dick quer über die Runde malen, weggehen, warten
     if (s.face !== a && s.face !== z) { for (let q = 0; q < 60 && s.face !== a; q++) { s.thick = false; s.wish = follow(G, s, [s.face, a], 0); G.step(DT); t += DT; } } s.thick = false; walk(G, x => D(W.c.subarray(x * 3), W.c.subarray(f * 3)) > 2.4 && G.area[x * 4 + s.team] > 0.3, log, { max: 3, lam: 6 }); for (let q = 0; q < 10 && !g.stuck; q += DT) { rest(G, DT); t += DT; if (g.held < 0.3 && near() > m - 5) break; } if (!g.stuck) { log.push('nochmal'); if (!walk(G, x => x === a, log)) return false; } }
   return g.stuck;
 }
-function play(L, route = ROUTE[L.id], ink) {
-  const G = new Quelle(ink ? { ...L, ink } : L, 3, 'all'), W = G.W, log = []; let ok = true;
+function play(L, route = ROUTE[L.id], G = new Quelle(L, 3, 'all')) { // G: laufendes Spiel, zum Beispiel aus dem Browser
+  const W = G.W, log = []; let ok = true;
   for (const r of route.split(' ')) {
     if (G.won) break; const k = r[0], n = +r.slice(1) || 0, s = G.human, T0 = G.time; ok = false;
     for (let a = 0; a < 4 && !ok; a++) {
@@ -59,7 +59,7 @@ function tour(L) { // Ein Strich: beste Reihenfolge der Tropfen
   const c = F.map(a => F.map(b => a === b ? 0 : cost(a, b))), c0 = F.map(b => cost(start, b)), ce = F.map(a => cost(a, pad)), all = []; const go = (p, v) => { if (p.length === n) return all.push([v + ce[p[n - 1]], p]); for (let i = 0; i < n; i++) if (!p.includes(i)) go([...p, i], v + (p.length ? c[p[p.length - 1]][i] : c0[i])); }; go([], 0); all.sort((a, b) => a[0] - b[0]); return all;
 }
 module.exports = { play, walk, tour, ROUTE, LEVELS };
-if (require.main === module) {
+if (typeof process !== 'undefined' && require.main === module) {
   let bad = 0; for (const L of LEVELS) { if (process.argv[2] && process.argv[2] !== L.id) continue; let route = ROUTE[L.id];
     if (!route) { const all = tour(L); console.log(`        Wege: bester ${all[0][0].toFixed(1)}, Hälfte unter ${all[all.length >> 1][0].toFixed(1)}, Startfarbe ${L.ink} schafft ${all.filter(a => a[0] < L.ink).length} von ${all.length}`); route = all[0][1].map(i => 'd' + i).join(' ') + ' g0'; }
     const { G, log } = play(L, route), r = G.result(), k = L.star[0]; if (!G.won) bad++; const v = r[k]; console.log(`${L.id.padEnd(9)} ${G.won ? 'geschafft' : 'NICHT geschafft'}  Farbe ${r.ink}  Zeit ${r.time} s  Stern ${v}/${L.star[1]}${v > L.star[1] ? ' verfehlt' : ''}  Felder ${G.W.nF}  ${log.join(', ')}`);
