@@ -31,6 +31,12 @@ Das Ubuntu-Programm ruht zurzeit und kennt die Lektionen noch nicht. Vor dem nä
 
 Die Level stehen in `level.js`, Webseite und Programm lesen dieselbe Datei. `node test/kampagnentest.js` spielt alle Level durch und prüft, ob sie zu schaffen und alle Perlen erreichbar sind.
 
+## Hauptkampagne „Die versiegte Quelle“
+
+Über den blauen Knopf im Menü. Alle Brunnen der Küste sind trocken, und eine Schnecke zieht mit dem letzten Rest Farbe von Ort zu Ort: 15 Orte in sechs Kapiteln, mit Eimern, fremden Spuren, Wächterinnen, fahrenden Bauteilen, gefangenen Schnecken und dem Grauen als Finale. Perlen schalten Hüte und Schneckenhäuser frei. Die Regeln stehen in [Spielregeln und Entscheidungen](docs/spielregeln-und-entscheidungen.md).
+
+Die Orte stehen als Daten in `quelle-level.js`, die Felder erklärt der Kopf von `quelle.js`. `node test/quelletest.js` spielt alle Orte durch und prüft, ob sie zu schaffen und Perlen, Eimer und Schalter erreichbar sind. Mit einem Namen dahinter, zum Beispiel `node test/quelletest.js uhrwerk`, nur diesen Ort. Die Hauptkampagne gibt es nur auf der Webseite.
+
 ## Wenn es ruckelt
 Taste **F** zeigt Bilder pro Sekunde, Rechenzeit und die benutzte Grafikkarte. Im Menü und in der Pause lässt sich die Grafik auf Hoch, Mittel, Niedrig oder Sparsam (schlichtere Stadt, für einfache PCs) stellen; Automatisch senkt die Auflösung nur, wenn es nötig ist und hilft. Im Programm misst **F8** alle Stufen und Bildteile nacheinander (gut 20 Sekunden) und zeigt, was die Grafikkarte bremst.
 
@@ -79,6 +85,10 @@ Die Browser-Fassung ist eine reine Webseite ohne Build-Schritt. Lokal starten: `
 | `karten.js` | Auswählbare Karten. Gegenstück im Programm: `godot/sim/Maps.cs`, immer beide ändern |
 | `level.js` | Level der Einführungskampagne, reine Daten für Webseite und Programm |
 | `kampagne.js` | Regeln der Kampagne. Gegenstück im Programm: `godot/sim/Campaign.cs`, immer beide ändern (Vergleich: `kampagne` in `godot/test`) |
+| `quelle.js` | Regeln der Hauptkampagne: Bauteile, Wächterinnen, Schneckenwechsel, Zurückspulen |
+| `quelle-level.js` | Orte und Kapitel der Hauptkampagne, reine Daten |
+| `quelle-bild.js` | Darstellung dazu: Wasserstrahlen, Käfige, der Graue, Hüte und Schneckenhäuser |
+| `quelle-karte.js` | Weltkarte, Geschichte, Fortschritt und Kleiderschrank |
 | `net.js` | Gemeinsamer Spielstand, unabhängig von der Art der Verbindung |
 | `film.js` | Aufzeichnung und Zeitraffer der Partie |
 | `link.js` | Verbindung zwischen den Browsern (eigener Server oder WebRTC über PeerJS), Räume und Codes |
@@ -92,7 +102,7 @@ Die Browser-Fassung ist eine reine Webseite ohne Build-Schritt. Lokal starten: `
 | `test/netztest.js` | Simuliert mehrere Spieler mit Verzögerung und Paketverlust: `node test/netztest.js` |
 | `test/rollentest.js` | Vergleicht die Rollen in Testpartien: `node test/rollentest.js` |
 
-Beide Tests und der Vergleich in `godot/test/` nehmen die Karte aus der Umgebungsvariable `KARTE`, zum Beispiel `KARTE=atoll node test/rollentest.js`.
+Netztest, Rollentest und der Vergleich in `godot/test/` nehmen die Karte aus der Umgebungsvariable `KARTE`, zum Beispiel `KARTE=atoll node test/rollentest.js`.
 
 ## Eigener Spielserver
 Der Ordner `server/` enthält einen kleinen Server, der die Nachrichten eines Raums weiterreicht. Er läuft im Gratis-Tarif von Cloudflare und kennt weder Spielregeln noch speichert er etwas.

@@ -1,6 +1,6 @@
 # Spielregeln und Entscheidungen
 
-Für alle, die an Farbschlacht mitarbeiten. Teil 1 beschreibt, wie das Spiel heute funktioniert, Teil 2, was davon festgelegt ist und was sich noch ändern darf. Stand: 27. Dezember 2026.
+Für alle, die an Farbschlacht mitarbeiten. Teil 1 beschreibt, wie das Spiel heute funktioniert, Teil 2, was davon festgelegt ist und was sich noch ändern darf. Stand: 29. Dezember 2026.
 
 Die Zahlen gelten für die Standardeinstellungen und stammen aus `sim.js`. Weicht das Dokument vom Code ab, gilt der Code. Wer eine Regel ändert, ändert sie bitte auch hier.
 
@@ -82,7 +82,27 @@ Alle Karten sehen aus Sicht jedes Teams gleich aus und haben dieselben Ziele.
 - **Himmelsgärten:** Schwebende Terrassen, kopfüber vor Regen geschützt.
 
 ### Einführungskampagne
-Neun Kletterlevel für eine einzelne Schnecke: Erste Spur, Kopfüber, Die Flut kommt, Fremde Farben, Farbbomben, Schwere Fracht, Regenfest, Mittagshitze, Der Leuchtturm. Sterne gibt es für das Schaffen, für alle Perlen und für sparsames oder schnelles Spiel. Statt an der Basis wird in vielen Leveln an Farbtöpfen nachgefüllt, die auch als Zwischenstopp dienen.
+Zuerst führen sechs Lektionen jede Mechanik einzeln ein: Der Brunnen, Wände und Decken, Die fremde Spur, Das Duell, Bombe Boot und Quelle, Gemeinsam mischen. Je Lektion gibt es einen Stern.
+
+Dahinter folgen neun Kletterlevel für eine einzelne Schnecke: Erste Spur, Kopfüber, Die Flut kommt, Fremde Farben, Farbbomben, Schwere Fracht, Regenfest, Mittagshitze, Der Leuchtturm. Sterne gibt es für das Schaffen, für alle Perlen und für sparsames oder schnelles Spiel. Statt an der Basis wird in vielen Leveln an Farbtöpfen nachgefüllt, die auch als Zwischenstopp dienen.
+
+### Hauptkampagne „Die versiegte Quelle“
+Über Nacht sind alle Brunnen der Küste ausgetrocknet. Eine Schnecke bricht mit dem letzten Rest Farbe auf und macht Ort für Ort wieder bunt. Die Weltkarte zeigt, was schon gerettet ist.
+
+| Kapitel | Orte | Neu dabei |
+| --- | --- | --- |
+| 1 Der letzte Tropfen | Der leere Brunnen, Lohnt sich der Umweg?, Ein Strich | Leerer Brunnen, Eimer, Tropfen einsammeln mit genau bemessener Farbe |
+| 2 Das Farblabyrinth | Die bemalte Ruine, Drunter und drüber, Die Verfolgung | Lücken in fremden Spuren, steigende Flut |
+| 3 Die Patrouille | Stur im Kreis, In die Falle, Die Zollbrücken | Wächterinnen auf festen Runden, die man abpasst oder mit dicker Farbe festsetzt |
+| 4 Das Uhrwerk | Fahrende Steine, Zahnräder, Das große Uhrwerk | Bewegliche Bauteile, auf denen man mitfährt, und Wasserstrahlen, die Farbe und Schnecke fortspülen |
+| 5 Die Rettung | Zu zweit, Die Viererbande | Gefangene befreien, zwischen Schnecken wechseln, Schalter halten |
+| 6 Der Graue | Der Graue | Riesenschnecke, auf deren Haus drei Gefäße zu füllen sind |
+
+- Meist genügt es, den Brunnen zu erreichen. Eimer füllen den Speicher auf und sind zugleich Zwischenstopps.
+- **R** bringt hier sofort zum letzten Eimer zurück und stellt alles wieder so her, wie es dort war, auch Farbe und Spuren.
+- **Q** oder die Tasten 1 bis 4 wechseln die Schnecke, auf dem Handy der Knopf „Wechseln“.
+- Drei Sterne je Ort: gerettet, alle Perlen, sparsam oder schnell. Perlen schalten Hüte und Schneckenhäuser frei, die auch in normalen Partien zu sehen sind.
+- Orte öffnen sich der Reihe nach, „Alle Orte öffnen“ hebt das auf.
 
 ### Regler im Menü
 Teamgröße, Farbspeicher (bis 200), Tempo, Tempo der Gegner, Dauer der Events, Farbbedarf der Ziele (bis 10-fach) und die drei Kosten fürs Übermalen lassen sich unter „Regeln einstellen“ ändern.
@@ -127,6 +147,8 @@ Das hat der Projektinhaber (Clebek) so entschieden oder ausdrücklich gewünscht
 
 **Kampagne und Einstellungen**
 - Eine Einführung für eine einzelne Schnecke. Im Mittelpunkt steht das Klettern in 3D, die Level erklären Regeln und Schnecken. Die Liste der neun Level ist bestätigt.
+- Die Einführung soll das Spiel neuen Spielern zugänglich machen und jede Mechanik nach und nach zeigen, in der Reihenfolge der sechs Lektionen.
+- Danach kommt eine größere Kampagne für Einzelspieler: leere Brunnen, sparsamer Umgang mit Farbe, Eimer am Weg, Gegner mit Taktik, Hindernisparcours und kürzeste Wege über 3D-Objekte. Alle sechs Kapitel sind beauftragt.
 - Der Farbspeicher ist bis 200 einstellbar. Damit Ziele dadurch nicht leichter werden, lässt sich auch der Farbbedarf erhöhen.
 - Hintergrundmusik läuft von Haus aus, mit Menü zur Auswahl.
 
@@ -134,7 +156,8 @@ Das hat der Projektinhaber (Clebek) so entschieden oder ausdrücklich gewünscht
 - Mitspielen geht ohne Konto, per Einladungslink oder Code.
 - Es gibt zwei Fassungen: die Webseite und ein Programm für Ubuntu (Godot). Ein Windows-Programm ist nicht das Ziel.
 - Flüssiges Spielen ist wichtiger als Zeitraffer und Statistik.
-- Eine Touch-Version der Webseite fürs Handy ist beauftragt und in Arbeit.
+- Die Webseite lässt sich auch auf dem Handy mit den Fingern spielen.
+- Vorerst wird nur die Webseite weiterentwickelt, um das Spiel inhaltlich voranzubringen. Das Ubuntu-Programm ruht.
 
 ### Vorschläge, noch nicht bestätigt
 Diese Punkte hat Claude beim Bauen gewählt. Sie sind im Spiel, dürfen aber ohne Weiteres infrage gestellt werden.
@@ -146,15 +169,17 @@ Diese Punkte hat Claude beim Bauen gewählt. Sie sind im Spiel, dürfen aber ohn
 - 5 Punkte für eine Rettung.
 - In der Mittagshitze zählen Lieferungen an jedem erreichbaren Ziel außer Booten und fremden Kuppeln.
 - Die Werte von Verstärkerin und Allrounderin.
-- Die drei Sterne der Kampagne und ihre Grenzwerte, geschätzt aus Computerläufen.
+- Die drei Sterne beider Kampagnen und ihre Grenzwerte, geschätzt aus Computerläufen.
+- Die neun Kletterlevel bleiben hinter den Lektionen.
+- In der Hauptkampagne: Aufbau, Namen und Schwierigkeit der 15 Orte, das Zurückspulen mit R, das Verhalten der Wächterinnen und die Freischaltungen für Perlen.
 
 ### Offen
 - Endgültige Teamgröße und Feinabstimmung der Werte.
-- Rückmeldung zu den drei neueren Karten, zur Halle, zur Musik und zur Schwierigkeit der Kampagne.
+- Rückmeldung zu den drei neueren Karten, zur Halle, zur Musik und zur Schwierigkeit beider Kampagnen.
 - Auf der Inselkette sitzen Computerschnecken etwa doppelt so lange fest wie in der Schlucht.
 - Wer am Start nur geradeaus kriecht, bleibt am eigenen Brunnen hängen.
 
 ## Beim Ändern beachten
-- Regeln, Karten und Netzprotokoll gibt es doppelt, für Webseite und Programm. Immer beide Fassungen ändern. Welche Dateien zusammengehören und wie man sie vergleicht, steht in der [README](../README.md).
+- Regeln, Karten und Netzprotokoll gibt es doppelt, für Webseite und Programm. Solange das Ubuntu-Programm ruht, genügt die Webseite. Vor dem nächsten Bauen muss das Programm nachziehen, die Hauptkampagne kennt es noch gar nicht. Welche Dateien zusammengehören und wie man sie vergleicht, steht in der [README](../README.md).
 - Was in `main` landet, ist sofort auf der Webseite. Änderungen kommen deshalb als Pull Request.
 - Ändern sich Dateien der Webseite, muss das `?v=` in `index.html` steigen, sonst zeigen Browser die alte Fassung.
