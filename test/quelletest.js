@@ -5,7 +5,7 @@ const { Quelle, LEVELS } = require('../quelle.js'), Sim = require('../sim.js'), 
 const ROUTE = {
   tropfen: 'p0 p1 g1', umweg: 'p0 p1 p3 g0', strich: null, ruine: 'p0 p1 p2 p3 g0', kreuz: 'p0 p1 p2 p3 g0', flutturm: 'p0 p1 p2 g0',
   wache: 'p0 p1 p2 p3 p4 g0', falle: 't0 h p0 t1 g0', zoll: 'g0 h g0 h g0 h g0 h g0', steine: 'p0 B0 p1 B1 p3 B2 g0', raeder: 'p0 B0 p1 B1 p2 g0', uhrwerk: 'p0 p1 B0 p2 B1 g0',
-  kaefig: 'p0 m1 s0 c1 s1 c0 p1 c1 p1 g0 c0 g0', bande: 'p0 s0 m2 p1 c1 p0 p1 p2 m3 c3 s1 c0 s2 c1 g0 c2 g0 c3 g0 c0 g0', grauer: 'p1 g0 p1 g1 p0 g2 p1 g0 g1 g2 p0 g0 g1 g2' };
+  kaefig: 'p0 m1 s0 c1 s1 c0 p1 c1 p1 g0 c0 g0', bande: 'm1 p0 s0 m2 p1 c1 p0 p1 m3 p2 c3 s1 c0 s2 c1 g0 c2 g0 c3 g0 c0 g0', grauer: 'p1 g0 p1 g1 p0 g2 p1 g0 g1 g2 p0 g0 g1 g2' };
 function follow(G, s, P, i) {
   const W = G.W, f = P[i], g = P[i + 1]; let k = 0; while (k < 4 && W.nb[f * 4 + k] !== g) k++; if (k > 3) return null; const T = TANG[W.dir[f]], t = DIRS[T[k]], e = k < 2 ? DIRS[T[2]] : DIRS[T[0]], S = Sim.S; let sum = 0, n = 0, bd = 9, free = 0;
   for (let j = 0; j < S; j++) { const q = f * S * S + (k === 0 ? j * S + S - 1 : k === 1 ? j * S : k === 2 ? (S - 1) * S + j : j), x = j / (S - 1) - 0.5, o = G.amt[q] >= 128 ? G.own[q] : -1; if (o === s.team) { sum += x; n++; } else if (o < 0 && Math.abs(x) < bd) { bd = Math.abs(x); free = x; } }
@@ -18,10 +18,10 @@ function danger(G, s, P, i) { // Kommt gleich eine Wächterin oder ein Wasserstr
   for (const j of G.jets) { if (inside(j, here) || !P.slice(i + 1, i + 3).some(f => inside(j, G.spotAt(f)))) continue; const T = j.on + j.off, t = (G.clock + j.k) % T; if (t < j.on || t > j.on + 0.25) return true; } return false;
 }
 function walk(G, goal, log, opt = {}) { // goal: Prüfung für ein Feld
-  const s = G.human; let P = null, i = 0, still = 0, left = 0, wait = 0; const falls = G.falls;
+  const s = G.human, W = G.W; let P = null, i = 0, still = 0, left = 0, wait = 0; const falls = G.falls;
   while (!goal(s.face)) {
     if (G.won) return true; if (G.falls !== falls) { log.push('erwischt'); return false; } if (left > (opt.max || 60)) { log.push('Zeit um' + (P ? '' : ', kein Weg')); return false; }
-    if (!P || P.indexOf(s.face, Math.max(0, i - 1)) < 0 || still > 1.2) { still = 0; i = 0; if (wait <= 0) { const lv = G.level; G.level = Math.min(lv, 1); P = G.plan(s, goal, opt.lam || 1.5); G.level = lv; wait = 0.15; } }
+    if (!P || P.indexOf(s.face, Math.max(0, i - 1)) < 0 || still > 1.2) { still = 0; i = 0; if (wait <= 0) { const lv = G.level; G.level = Math.min(lv, 1); const off = G.crew.length > 1 && s.role !== 'scout' ? G.jets.flatMap(j => j.F).filter(f => W.walk[f] && f !== s.face) : []; for (const f of off) W.walk[f] = 0; P = G.plan(s, goal, opt.lam || 3); for (const f of off) W.walk[f] = 1; G.level = lv; wait = 0.15; } }
     wait -= DT; if (P) { const j = P.indexOf(s.face, Math.max(0, i - 1)); if (j >= 0) i = j; if (i >= P.length - 1) P = null; }
     const o = s.p.slice(), hold = P && danger(G, s, P, i); s.wish = P && !hold ? follow(G, s, P, i) : null; if (P && !hold && !s.wish) P = null; s.thick = !!opt.thick; G.step(DT); if (P && !hold) still = D(o, s.p) < 0.004 ? still + DT : 0; left += DT; if (s.tank < 0.5 && !G.onOwn(s) && still > 1) { log.push('leer'); return false; }
   }
@@ -43,7 +43,7 @@ function play(L, route = ROUTE[L.id], ink) {
     if (G.won) break; const k = r[0], n = +r.slice(1) || 0, s = G.human, T0 = G.time; ok = false;
     for (let a = 0; a < 4 && !ok; a++) {
       const fall = G.falls, s = G.human, near = (f, d) => x => D(G.spotAt(x), G.spotAt(f)) < d;
-      if (k === 'p') { ok = G.pots[n].used && !L.regrow; if (!ok) { ok = walk(G, x => x === G.pots[n].face, log); if (ok && L.regrow) for (let t = 0; t < L.regrow + 1 && s.tank < s.cap - 1; t += DT) rest(G, DT); ok = ok && (s.tank > s.cap - 2 || G.pots[n].used); } }
+      if (k === 'p') { ok = G.pots[n].used && !L.regrow; if (!ok) { ok = walk(G, x => x === G.pots[n].face, log); if (ok && L.regrow) for (let t = 0; t < L.regrow * 4 && s.tank < s.cap - 1; t += DT) rest(G, DT); ok = ok && (s.tank > s.cap - 2 || G.pots[n].used); } }
       else if (k === 'd') ok = G.drops[n].used || walk(G, x => x === G.drops[n].face, log); else if (k === 'o') ok = walk(G, x => x === G.pearls[n].face, log);
       else if (k === 'B') ok = walk(G, x => W.bodyOf[x] === n, log); else if (k === 'h') { ok = walk(G, x => W.base[x] === s.team, log, { lam: 4, max: 40 }); if (!ok && G.falls === fall) { G.startPort(s); while (s.port > 0) rest(G, DT); ok = true; } while (s.tank < s.cap - 0.1) rest(G, DT); }
       else if (k === 't') ok = trap(G, n, log); else if (k === 'm') ok = walk(G, x => near(G.crew[n].face, 1.3)(x), log) && G.crew[n].free; else if (k === 's') { ok = walk(G, x => x === G.plates[n].face, log); rest(G, 0.1); } else if (k === 'c') { G.swap(n); ok = G.human === G.crew[n]; } else if (k === 'w') { rest(G, n); ok = true; }
