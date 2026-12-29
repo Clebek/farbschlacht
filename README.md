@@ -16,7 +16,18 @@ Dieselbe Adresse öffnen und das Handy quer halten. Linker Daumen kriecht, recht
 
 ## Einführungskampagne
 
-Neun kurze Kletterlevel für eine einzelne Schnecke, über den gelben Knopf im Menü. Jedes Level erklärt eine Regel oder eine Schnecke und hat drei Sterne: geschafft, alle Perlen gefunden, sparsam oder schnell genug. Der Fortschritt bleibt auf dem eigenen Rechner gespeichert.
+Über den gelben Knopf im Menü. Zuerst kommen sechs Lektionen, die jede Regel einzeln erklären:
+
+1. Der Brunnen: Farbe geht aus, auf der eigenen Spur zurück, nachfüllen
+2. Wände und Decken: überall entlangkriechen
+3. Die fremde Spur: teuer übermalen und in mehreren Gängen liefern
+4. Das Duell: gegen eine Computerschnecke, abgeschnitten werden, nach Hause teleportieren, selbst abschneiden
+5. Bombe, Boot und Quelle: Farbbombe und alle Ziele außer dem Leuchtturm
+6. Gemeinsam mischen: eine Amphore mit einer Partnerin aus einem anderen Team füllen
+
+Dahinter folgen neun Kletterlevel für eine einzelne Schnecke. Jedes hat drei Sterne: geschafft, alle Perlen gefunden, sparsam oder schnell genug, die Lektionen haben je einen. Der Fortschritt bleibt auf dem eigenen Rechner gespeichert.
+
+Das Ubuntu-Programm ruht zurzeit und kennt die Lektionen noch nicht. Vor dem nächsten Bauen muss `godot/sim/Campaign.cs` die neuen Angaben aus `level.js` lernen.
 
 Die Level stehen in `level.js`, Webseite und Programm lesen dieselbe Datei. `node test/kampagnentest.js` spielt alle Level durch und prüft, ob sie zu schaffen und alle Perlen erreichbar sind.
 

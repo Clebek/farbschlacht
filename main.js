@@ -78,17 +78,19 @@ $('start').onclick = start; $('again').onclick = menu; $('resume').onclick = () 
 // ---------- Einführungskampagne ----------
 // Fortschritt: je Level drei Sterne (geschafft, alle Perlen, Farbe oder Zeit) und der beste Wert
 const LEVELS = Kampagne.LEVELS, OPEN = '<kbd>', SHUT = '</kbd>'; let done = {}, pickL = 0, campRole = 'all'; try { done = JSON.parse(localStorage.getItem('farbschlacht-kampagne') || '{}') || {}; } catch (e) {}
-const stars = id => (done[id] && done[id].s) || [0, 0, 0], sum = () => LEVELS.reduce((a, L) => a + stars(L.id).reduce((x, y) => x + y, 0), 0), starRow = a => `<span class="st" aria-label="${a.reduce((x, y) => x + y, 0)} von 3 Sternen">${a.map(x => x ? '<u>★</u>' : '☆').join('')}</span>`;
-const nextLevel = () => { const i = LEVELS.findIndex(L => !stars(L.id)[0]); return i < 0 ? 0 : i; }, wishes = L => ['Level geschafft', `Alle ${L.pearls.length} Perlen gefunden`, Kampagne.goalText(L)];
-function campNote() { $('campBtn').disabled = !view || !!link; $('campNote').textContent = link ? 'Allein spielbar, sobald du den Raum verlässt.' : sum() ? `${sum()} von ${LEVELS.length * 3} Sternen. Weiter mit: ${LEVELS[nextLevel()].title}` : 'Neun Kletterlevel erklären dir Schnecken und Regeln.'; }
+const LESSONS = LEVELS.filter(L => L.lesson).length, ALLSTARS = LEVELS.reduce((a, L) => a + (L.lesson ? 1 : 3), 0); // Lektionen haben nur einen Stern
+const stars = id => (done[id] && done[id].s) || (LEVELS.find(L => L.id === id).lesson ? [0] : [0, 0, 0]), sum = () => LEVELS.reduce((a, L) => a + stars(L.id).reduce((x, y) => x + y, 0), 0), starRow = a => `<span class="st" aria-label="${a.reduce((x, y) => x + y, 0)} von ${a.length} Sternen">${a.map(x => x ? '<u>★</u>' : '☆').join('')}</span>`;
+const nextLevel = () => { const i = LEVELS.findIndex(L => !stars(L.id)[0]); return i < 0 ? 0 : i; }, wishes = L => L.lesson ? ['Lektion geschafft'] : ['Level geschafft', `Alle ${L.pearls.length} Perlen gefunden`, Kampagne.goalText(L)];
+function campNote() { $('campBtn').disabled = !view || !!link; $('campNote').textContent = link ? 'Allein spielbar, sobald du den Raum verlässt.' : sum() ? `${sum()} von ${ALLSTARS} Sternen. Weiter mit: ${LEVELS[nextLevel()].title}` : 'Neu hier? Sechs kurze Lektionen erklären dir alles Schritt für Schritt.'; }
+const told = L => L.text.replaceAll('{r}', 'Team ' + TEAMS[(set.team + 1) % TEAMS.length].name);
 function openCamp(i = nextLevel()) { pickL = i; $('campEnd').hidden = true; $('camp').hidden = false; drawCamp(); }
 function drawCamp() {
-  const n = nextLevel(), L = LEVELS[pickL], s = stars(L.id); $('campSum').textContent = `${sum()} von ${LEVELS.length * 3} Sternen`;
-  $('levels').innerHTML = LEVELS.map((L, i) => `<button data-i="${i}" class="${i === n ? 'next' : ''}" aria-pressed="${i === pickL}"><i>${i + 1}</i><b>${L.title}</b><small>${L.learn}</small>${starRow(stars(L.id))}</button>`).join('');
-  $('brief').innerHTML = `<div><h2>${L.title}</h2><p>${L.text}</p><p>${L.role ? 'Du spielst die ' + ROLES[L.role].name + '.' : 'Wähle deine Schnecke:'}</p><ul>${wishes(L).map((w, i) => `<li class="${s[i] ? 'has' : ''}">${s[i] ? '★' : '☆'} ${w}</li>`).join('')}</ul></div><button class="big" id="go">Los geht’s</button>${L.role ? '' : `<div class="pick">${Object.entries(ROLES).map(([k, r]) => `<button data-r="${k}" aria-pressed="${campRole === k}">${r.name}</button>`).join('')}</div>`}`;
+  const n = nextLevel(), L = LEVELS[pickL], s = stars(L.id); $('campSum').textContent = `${sum()} von ${ALLSTARS} Sternen`;
+  $('levels').innerHTML = LEVELS.map((L, i) => `${i === 0 ? '<h3>Einführung</h3>' : i === LESSONS ? '<h3>Kletterlevel</h3>' : ''}<button data-i="${i}" class="${i === n ? 'next' : ''}" aria-pressed="${i === pickL}"><i>${i < LESSONS ? i + 1 : i + 1 - LESSONS}</i><b>${L.title}</b><small>${L.learn}</small>${starRow(stars(L.id))}</button>`).join('');
+  $('brief').innerHTML = `<div><h2>${L.title}</h2><p>${told(L)}</p><p>${L.role ? 'Du spielst die ' + ROLES[L.role].name + '.' : 'Wähle deine Schnecke:'}</p><ul>${wishes(L).map((w, i) => `<li class="${s[i] ? 'has' : ''}">${s[i] ? '★' : '☆'} ${w}</li>`).join('')}</ul></div><button class="big" id="go">Los geht’s</button>${L.role ? '' : `<div class="pick">${Object.entries(ROLES).map(([k, r]) => `<button data-r="${k}" aria-pressed="${campRole === k}">${r.name}</button>`).join('')}</div>`}`;
 }
 $('campBtn').onclick = () => openCamp(); $('campX').onclick = () => { $('camp').hidden = true; };
-$('levels').onclick = e => { const b = e.target.closest('button'); if (!b) return; pickL = +b.dataset.i; drawCamp(); $('levels').children[pickL].focus(); };
+$('levels').onclick = e => { const b = e.target.closest('button'); if (!b) return; pickL = +b.dataset.i; drawCamp(); $('levels').querySelector(`[data-i="${pickL}"]`).focus(); };
 $('brief').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'go') return level(pickL); campRole = b.dataset.r; drawCamp(); };
 function level(i) { // ersetzt die Partie durch eine kleine, die nur aus dieser Schnecke besteht
   audio(); const L = LEVELS[pickL = i]; camp = { L, role: L.role || campRole }; $('camp').hidden = $('campEnd').hidden = true; film = null; game = new Kampagne.Solo(L, set.team, camp.role);
@@ -97,17 +99,30 @@ function level(i) { // ersetzt die Partie durch eine kleine, die nur aus dieser 
 }
 function levelDone() {
   state = 'end'; view.mode = 'end'; view.over = 0; if (document.pointerLockElement) document.exitPointerLock(); $('hud').hidden = true;
+  if (camp.L.lesson) return lessonDone(); $('ceStars').hidden = $('ceNext').hidden = false; $('ceAgain').textContent = 'Noch einmal';
   const L = camp.L, r = game.result(), old = stars(L.id), k = L.star[0], v = r[k], last = pickL === LEVELS.length - 1, best = done[L.id] ? Math.min(done[L.id].v, v) : v; done[L.id] = { s: r.stars.map((x, i) => x || old[i] ? 1 : 0), v: best }; try { localStorage.setItem('farbschlacht-kampagne', JSON.stringify(done)); } catch (e) {}
   const show = x => k === 'ink' ? `${x} Farbe` : Kampagne.clock(x); $('ceH').textContent = last ? 'Der Leuchtturm strahlt!' : L.title + ' geschafft!';
   $('ceStars').innerHTML = [['Geschafft'], [`${r.gems} von ${L.pearls.length} Perlen`], [`${show(v)}, Ziel ${show(L.star[1])}`]].map(([t], i) => `<div class="${r.stars[i] ? 'has' : ''}"><i>★</i>${t}</div>`).join('');
   $('ceNote').textContent = last ? 'Du kennst jetzt alles, was du für die große Partie brauchst.' : best < v ? `Dein bester Wert: ${show(best)}.` : ''; $('ceNext').textContent = last ? 'Zum Hauptmenü' : 'Nächstes Level'; $('campEnd').hidden = false; $('ceNext').focus(); tune([0, 4, 7, 12, 16], 0.09);
 }
-$('ceNext').onclick = () => { if (pickL === LEVELS.length - 1) menu(); else level(pickL + 1); }; $('ceAgain').onclick = $('redo').onclick = () => level(pickL); $('ceList').onclick = () => { menu(); openCamp(pickL); };
+function lessonDone() {
+  const L = camp.L, won = game.won, last = pickL === LESSONS - 1; if (won) { done[L.id] = { s: [1], v: 0 }; try { localStorage.setItem('farbschlacht-kampagne', JSON.stringify(done)); } catch (e) {} }
+  $('ceH').textContent = !won ? `${game.mateName} war schneller.` : last ? 'Du kannst alles!' : L.title + ' geschafft!'; $('ceStars').hidden = !won; $('ceStars').innerHTML = '<div class="has"><i>★</i>Geschafft</div>';
+  $('ceNote').textContent = !won ? `Tipp: Kreuz die Spur von ${game.mateName}, sobald die andere Schnecke an ihrer Kuppel ist. Dann sitzt sie fest, und du hast Zeit.` : last ? 'Damit bist du bereit für die große Partie. Wenn du noch üben willst, warten neun Kletterlevel auf dich.' : '';
+  $('ceNext').hidden = !won; $('ceNext').textContent = last ? 'Zum Hauptmenü' : 'Nächste Lektion'; $('ceAgain').textContent = won ? 'Noch einmal' : 'Neuer Versuch'; $('campEnd').hidden = false; (won ? $('ceNext') : $('ceAgain')).focus(); tune(won ? [0, 4, 7, 12, 16] : [7, 4, 0], 0.09);
+}
+$('ceNext').onclick = () => { if (pickL === LEVELS.length - 1 || pickL === LESSONS - 1) menu(); else level(pickL + 1); }; $('ceAgain').onclick = $('redo').onclick = () => level(pickL); $('ceList').onclick = () => { menu(); openCamp(pickL); };
 const kbd = t => t.replace(/\[(.+?)\]/g, OPEN + '$1' + SHUT), say4 = t => touch ? Touch.words(t) : t;
+function lessonHud(G, h) { // Stand der Lektion: Perlen, Füllung der Ziele oder beide Teams
+  const L = G.L, W = G.W; if (L.collect) return `<span>Perlen ${G.gems} von ${G.pearls.length}</span>`;
+  const row = (g, t) => `<span style="color:${COL[t]}">${TEAMS[t].name} ${Math.floor(g.amt[t])} von ${g.need}</span>`;
+  if (G.rival) return W.goals.map(g => g.pair ? g.pair.map(t => row(g, t)).join('') : row(g, g.team)).join('');
+  return W.goals.length > 1 ? `<span>Ziele ${W.goals.filter(g => g.done).length} von ${W.goals.filter(g => g.type !== 'bomb').length}</span>` : row(W.goals[0], h.team);
+}
 function campHud(G, h, f) {
-  const L = camp.L, k = L.star[0], v = k === 'ink' ? G.ink : G.time, wet = G.phase.kind === 'rain', base = G.W.base[h.face] === h.team; $('event').classList.toggle('slim', G.time > 12 || !$('alarm').hidden);
-  $('event').style.setProperty('--k', wet ? KIND.rain[1] : KIND.calm[1]); $('evKind').textContent = wet ? 'Regen' : 'Level ' + (pickL + 1); $('evTitle').textContent = L.title; $('evText').textContent = L.text; $('evTime').textContent = L.rain ? Math.max(0, Math.ceil(G.left)) : ''; $('evTime').classList.remove('hot'); $('evBar').hidden = true;
-  const t = `<span>Perlen ${G.gems} von ${G.pearls.length}</span><span class="${v > L.star[1] ? 'off' : ''}">${k === 'ink' ? `Farbe ${Math.round(v)}, Stern bis ${L.star[1]}` : `Zeit ${Kampagne.clock(v)}, Stern bis ${Kampagne.clock(L.star[1])}`}</span>`; if ($('evGoals').innerHTML !== t) $('evGoals').innerHTML = t;
+  const L = camp.L, k = L.lesson ? '' : L.star[0], v = k === 'ink' ? G.ink : G.time, wet = G.phase.kind === 'rain', base = G.W.base[h.face] === h.team, v0 = L.lesson ? 0 : L.star[1]; $('event').classList.toggle('slim', G.time > 12 || !$('alarm').hidden);
+  $('event').style.setProperty('--k', wet ? KIND.rain[1] : KIND.calm[1]); $('evKind').textContent = wet ? 'Regen' : L.lesson ? 'Lektion ' + (pickL + 1) : 'Level ' + (pickL + 1 - LESSONS); $('evTitle').textContent = L.title; $('evText').textContent = G.text; $('evTime').textContent = L.rain ? Math.max(0, Math.ceil(G.left)) : ''; $('evTime').classList.remove('hot'); $('evBar').hidden = true;
+  const t = L.lesson ? lessonHud(G, h) : `<span>Perlen ${G.gems} von ${G.pearls.length}</span><span class="${v > v0 ? 'off' : ''}">${k === 'ink' ? `Farbe ${Math.round(v)}, Stern bis ${v0}` : `Zeit ${Kampagne.clock(v)}, Stern bis ${Kampagne.clock(v0)}`}</span>`; if ($('evGoals').innerHTML !== t) $('evGoals').innerHTML = t;
   $('tankLine').textContent = L.base ? (base ? (f < 1 ? 'Tankt auf …' : 'Voll') : h.lk ? 'Weg zur Basis frei' : 'Von der Basis abgeschnitten') : G.heat ? 'Neue Farbe hält nicht' : 'Farbtöpfe füllen dich auf'; $('tankLine').classList.toggle('cut', !!L.base && !base && !h.lk);
 }
 
@@ -214,10 +229,15 @@ function goalMarks() {
     if (near && g.type === 'bomb' && g !== near) continue;
     const room = G.accepts(g, h.team), d = Math.hypot(g.x - h.p[0], g.z - h.p[2]); if (room <= 0) continue; const mine = g.team === h.team, main = !g.perm || G.heat || mine, y = g.y + (g.type === 'bomb' && g.dir === 3 ? -2.2 : view.goals[g.id].h), need = G.need(g);
     let t; if (G.heat && !camp) { if (!close.includes(g)) continue; t = g.type === 'amph' ? 'Amphore' : g.name; } else if (mine) t = `${g.name}: noch ${Math.ceil(room)}`; else if (main) t = `${g.type === 'amph' ? g.name.split(' ')[1] : g.name}${room < 900 ? ': noch ' + Math.ceil(room) : ''}`; else { if (d > (g.type === 'bomb' ? 30 : 17) && !map) continue; t = g.type === 'bomb' ? `Farbbombe: noch ${Math.ceil(room)}` : `${g.name} ${Math.floor(g.amt[h.team])}/${need}`; }
-    mark('g' + g.id, g.x, y, g.z, t, '', mine && !G.heat ? COL[h.team] : main ? (g.pair && p.id === 'mix' ? MIXC['' + g.pair[0] + g.pair[1]] : KIND[p.kind][1]) : g.owner >= 0 ? COL[g.owner] : '#9fb0cc', main);
+    mark('g' + g.id, g.x, y, g.z, t, '', mine && !G.heat ? COL[h.team] : main ? (g.pair && (p.id === 'mix' || camp) ? MIXC['' + g.pair[0] + g.pair[1]] : KIND[p.kind][1]) : g.owner >= 0 ? COL[g.owner] : '#9fb0cc', main);
   }
   const b = G.W.bases[h.team]; if ((!b.start && h.tank < h.cap * 0.4) || (map && !b.start)) mark('base', b.x, b.y + 4, b.z, 'Basis', 'base', COL[h.team], true);
   if (camp) G.pots.forEach((p, i) => { if (!p.used) { const c = G.W.c, f = p.face * 3, n = Sim.DIRS[G.W.dir[p.face]]; if (map || Math.hypot(c[f] - h.p[0], c[f + 1] - h.p[1], c[f + 2] - h.p[2]) < 13) mark('t' + i, c[f] + n[0] * 1.3, c[f + 1] + (n[1] < 0 ? -1.6 : 1.3), c[f + 2] + n[2] * 1.3, `Farbtopf: ${p.v}`, 'pot', '#24304f'); } });
+  if (camp && camp.L.collect) { // die nächste Perle ist immer angezeigt, die übrigen in Sichtweite
+    const c = G.W.c, L = G.pearls.filter(p => !p.used).map(p => [p, Math.hypot(c[p.face * 3] - h.p[0], c[p.face * 3 + 1] - h.p[1], c[p.face * 3 + 2] - h.p[2])]).sort((a, b) => a[1] - b[1]);
+    L.forEach(([p], i) => { const f = p.face * 3, n = Sim.DIRS[G.W.dir[p.face]]; mark('o' + p.face, c[f] + n[0] * 1.3, c[f + 1] + (n[1] < 0 ? -1.6 : 1.5), c[f + 2] + n[2] * 1.3, 'Perle', 'pot', '#e08a00', !i); });
+  }
+  if (camp && G.rival) { const s = G.rival; mark('r', s.p[0], s.p[1] + 1.2, s.p[2], G.mateName + (s.mode === 'stuck' || s.mode === 'port' ? ' sitzt fest' : ''), 'pl', COL[s.team], true); }
   for (const s of G.snails) if (s.team === h.team && s !== h && s.distress) mark('s' + s.id, s.p[0], s.p[1] + 1.3, s.p[2], s.name + ' sitzt fest!', 'sos', COL[s.team], true);
   for (const s of G.snails) if (s.peer && s !== h && !(s.distress && s.team === h.team)) { const d = Math.hypot(s.p[0] - h.p[0], s.p[1] - h.p[1], s.p[2] - h.p[2]); if (d < 18 || map) mark('p' + s.id, s.p[0], s.p[1] + 1.2, s.p[2], s.name, 'pl', COL[s.team]); }
   const eyes = G.snails.filter(s => s.team === h.team && s.role === 'scout'); // Was eine Späherin sieht, sieht das ganze Team
