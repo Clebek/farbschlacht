@@ -173,7 +173,7 @@ Diese Punkte hat Claude beim Bauen gewählt. Sie sind im Spiel, dürfen aber ohn
 - Die Werte von Verstärkerin und Allrounderin.
 - Die drei Sterne beider Kampagnen und ihre Grenzwerte, geschätzt aus Computerläufen.
 - Die neun Kletterlevel bleiben hinter den Lektionen.
-- In der Hauptkampagne: Aufbau, Namen und Schwierigkeit der 15 Orte, wie viel Reserve an Farbe bleibt (im Test 10 bis 15 %), das Verhalten der Wächterinnen und die Freischaltungen für Perlen.
+- In der Hauptkampagne: Aufbau, Namen und Schwierigkeit der 15 Orte, wie viel Reserve an Farbe bleibt (im Test 15 %), das Verhalten der Wächterinnen und die Freischaltungen für Perlen.
 
 ### Offen
 - Endgültige Teamgröße und Feinabstimmung der Werte.
