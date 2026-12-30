@@ -33,10 +33,16 @@ function play(L, role, route, lam, slow = 1) { // slow: so viele Sekunden zöger
   }
   return { G, log };
 }
-module.exports = { play, walk, ROUTE, LEVELS };
+function rewinds(G) { // [R] löscht alles seit dem letzten Halt: Farbe, Spur und Ziele stehen wieder wie dort
+  const s = G.human, W = G.W, shot = () => JSON.stringify([G.own, G.amt, G.lev].map(a => Buffer.from(a.buffer).toString('base64')).concat(W.goals.map(g => [g.amt, g.done, g.face]), Math.round(s.tank * 10), s.face)), a = shot(), n = G.own.reduce((x, t) => x + (t === s.team), 0);
+  G.pots.forEach(p => { p.used = true; });
+  for (let i = 0; i < 24; i++) { s.wish = s.h.slice(); G.step(DT); } const grew = G.own.reduce((x, t) => x + (t === s.team), 0) > n; s.wish = null; G.back('port'); return grew && shot() === a;
+}
+module.exports = { play, rewinds, walk, ROUTE, LEVELS };
 if (require.main === module) {
   let bad = 0; for (const L of LEVELS) { if (process.argv[2] && process.argv[2] !== L.id) continue;
     for (const role of L.role ? [L.role] : ['all', 'tank', 'scout', 'mason']) { const { G, log } = play(L, role, ROUTE[L.id], L.star && L.star[0] === 'ink' ? 3 : 1.5), r = G.result(); if (!G.won) bad++; console.log(`${L.id.padEnd(7)} ${role.padEnd(6)} ${G.won ? 'geschafft' : 'NICHT geschafft'}  Farbe ${r.ink}  Zeit ${r.time} s  Felder ${G.W.nF}  ${log.join(', ')}`); }
+    if (!L.base && !L.heat && !rewinds(new Solo(L, 3, L.role || 'all'))) { bad++; console.log('        [R] lässt die Spur stehen'); }
     // Perlen: jede einzeln mit vollem Speicher vom Start oder von einem Farbtopf aus erreichbar?
     const G = new Solo(L, 3, L.role || 'all'); console.log('        Perlen:', G.pearls.map((p, i) => { const s = G.human, P = [L.heat ? [s.face] : [s.face, ...G.pots.map(q => q.face), ...G.W.goals.filter(g => g.type !== 'bomb').map(g => g.pad[0])]].flat().map(f => { G.place(s, f); const w = G.plan(s, p.face, 1.5); return w ? w.paint : 999; }); const m = Math.min(...P); if (m > (L.cap || 60)) bad++; return Math.round(m); }).join(' '));
   }

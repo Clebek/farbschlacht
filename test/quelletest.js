@@ -63,6 +63,7 @@ if (typeof process !== 'undefined' && require.main === module) {
   let bad = 0; for (const L of LEVELS) { if (process.argv[2] && process.argv[2] !== L.id) continue; let route = ROUTE[L.id];
     if (!route) { const all = tour(L); console.log(`        Wege: bester ${all[0][0].toFixed(1)}, Hälfte unter ${all[all.length >> 1][0].toFixed(1)}, Startfarbe ${L.ink} schafft ${all.filter(a => a[0] < L.ink).length} von ${all.length}`); route = all[0][1].map(i => 'd' + i).join(' ') + ' g0'; }
     const { G, log } = play(L, route), r = G.result(), k = L.star[0]; if (!G.won) bad++; const v = r[k]; console.log(`${L.id.padEnd(9)} ${G.won ? 'geschafft' : 'NICHT geschafft'}  Farbe ${r.ink}  Zeit ${r.time} s  Stern ${v}/${L.star[1]}${v > L.star[1] ? ' verfehlt' : ''}  Felder ${G.W.nF}  ${log.join(', ')}`);
+    if (!L.base && !require('./kampagnentest.js').rewinds(new Quelle(L, 3, 'all'))) { bad++; console.log('        [R] lässt die Spur stehen'); }
     const g = new Quelle(L, 3, 'all'), s = g.human, W = g.W, reach = new Set([s.face]), q = [s.face], S = [...W.bodies.map(b => b.stops).flat()]; for (let i = 0; i < q.length; i++) { const add = x => { if (x >= 0 && W.walk[x] && !reach.has(x)) { reach.add(x); q.push(x); } }; for (let k = 0; k < 4; k++) add(W.nb[q[i] * 4 + k]); for (const st of S) for (const [e, n] of st.edits) if (e >> 2 === q[i]) add(n); }
     for (const [n, l] of [['Perle', g.pearls], ['Eimer', g.pots], ['Schalter', g.plates]]) l.forEach((p, i) => { if (!reach.has(p.face)) { bad++; console.log(`        ${n} ${i} nicht erreichbar`); } });
   }

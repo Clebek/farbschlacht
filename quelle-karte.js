@@ -29,6 +29,7 @@ function create(o) {
   const api = {
     open(L) { closet = false; const i = L ? LEVELS.indexOf(L) : Math.min(first(), LEVELS.length - 1); at = open(i) ? i : Math.min(first(), LEVELS.length - 1); $('campEnd').hidden = true; $('saga').hidden = false; draw(); },
     next(L) { return LEVELS[LEVELS.indexOf(L) + 1] || null; },
+    beat,
     won(L, r) { const T = [...Tracht.HATS, ...Tracht.HOMES], was = T.filter(t => free(t[2])), old = S.done[L.id] || { s: [0, 0, 0], g: 0 }; S.done[L.id] = { s: r.stars.map((x, i) => x || old.s[i] ? 1 : 0), g: Math.max(old.g || 0, r.gems), v: Math.min(old.v ?? 1e9, r[L.star[0]]) }; save(); return T.filter(t => free(t[2]) && !was.includes(t)).map(t => t[1]); },
     note(off, room) { $('sagaBtn').disabled = off; const i = first(); $('sagaNote').textContent = room ? 'Allein spielbar, sobald du den Raum verlässt.' : final() ? `${sum()} von ${LEVELS.length * 3} Sternen, ${pearls()} Perlen` : sum() ? `Weiter mit: ${LEVELS[i].title}` : 'Die große Kampagne: Alle Brunnen sind leer. Rette 15 Orte in sechs Kapiteln.'; }
   };

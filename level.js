@@ -89,7 +89,7 @@ globalThis.Levels =
  "pots":[[-4,7,0,"d",25],[11,12,0,"d",25]],
  "pearls":[[0,2,3,"s"],[10,7,0,"d"],[21,12,0,"d"]],
  "tips":[[-15,8,0,5,"Die dunkle Farbe auf der Brücke ist dick und kostet viel zu viel. Kriech über die Kante und unter der Brücke weiter."],
-  [-4,7,0,5,"Farbtöpfe füllen deinen Speicher auf. Sie sind auch dein Zwischenstopp: [R] bringt dich zum letzten zurück."],
+  [-4,7,0,5,"Farbtöpfe füllen deinen Speicher auf. Sie sind auch dein Zwischenstopp: [R] bringt dich zum letzten zurück, deine Spur seitdem ist dann wieder weg."],
   [2,10,0,5,"Jetzt ist die Unterseite gesperrt, dafür ist oben frei."],
   [11,11,0,5,"Der Balkon ragt hinaus: von der Wand an seine Decke und außen herum nach oben."]],
  "star":["ink",85]},

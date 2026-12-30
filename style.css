@@ -189,3 +189,5 @@ body.touch button{touch-action:manipulation;-webkit-tap-highlight-color:transpar
 .touch #hud.crew #tankLine{display:none}#hud.crew #mates{z-index:2}.touch #saga .top button{padding:6px 12px;font-size:14px}
 @media(orientation:landscape){.touch #hud.solo.crew #event{right:calc(var(--r) + 218px)}}
 @media(orientation:portrait){.touch #hud.crew #mates .mt{width:74px;font-size:9.5px;padding:2px 4px}.touch #saga .top{gap:8px}.touch #saga .top h2{font-size:17px}.touch #sagaMap>button{width:40px;margin-top:-26px}.touch #sagaMap>button svg{width:28px}.touch #sagaMap>button b{font-size:11px;min-width:20px}}
+#dry>div{max-width:600px}#dry .jarline{display:flex;align-items:center;justify-content:center;gap:12px;font-weight:800}#dryInk{font:400 34px/1 var(--big);background:var(--sea);color:#fff;border:3px solid var(--ink);border-radius:12px;padding:8px 14px}#dryList{margin:0;padding-left:22px;text-align:left;display:grid;gap:7px;font-size:17px}
+.touch #dryList{font-size:15px;gap:4px}.touch #dryInk{font-size:24px;padding:4px 10px}

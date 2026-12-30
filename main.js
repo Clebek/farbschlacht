@@ -72,7 +72,7 @@ function begin() {
 }
 const canvasFocus = () => { if (document.activeElement) document.activeElement.blur(); };
 function pause(on) { if (on && state === 'play') { state = 'pause'; $('pauseH').textContent = shared() ? 'Menü' : 'Pause'; $('pauseTxt').hidden = !shared(); $('redo').hidden = !camp; $('quit').textContent = camp ? 'Zur Levelauswahl' : shared() ? 'Partie verlassen' : 'Partie beenden'; $('pause').hidden = false; keys.clear(); pad.clear(); mouse = false; if (document.pointerLockElement) document.exitPointerLock(); } else if (!on && state === 'pause') { state = 'play'; $('pause').hidden = true; canvasFocus(); lock(); } }
-function menu() { if (match && match.game) match.leave(); if (!link) match = null; camp = null; $('camp').hidden = $('campEnd').hidden = $('saga').hidden = true; state = 'menu'; if (document.pointerLockElement) document.exitPointerLock(); $('menu').hidden = false; $('hud').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = $('reel').hidden = $('winner').hidden = true; reel = null; film = null; game = demoGame(); view.load(game); drawMenu(); campNote(); lobbyT = 0; }
+function menu() { if (match && match.game) match.leave(); if (!link) match = null; camp = null; $('camp').hidden = $('campEnd').hidden = $('saga').hidden = $('dry').hidden = true; state = 'menu'; if (document.pointerLockElement) document.exitPointerLock(); $('menu').hidden = false; $('hud').hidden = $('end').hidden = $('pause').hidden = $('load').hidden = $('reel').hidden = $('winner').hidden = true; reel = null; film = null; game = demoGame(); view.load(game); drawMenu(); campNote(); lobbyT = 0; }
 $('start').onclick = start; $('again').onclick = menu; $('resume').onclick = () => pause(false); $('cancel').onclick = menu; $('quit').onclick = () => { const c = camp; menu(); if (c) c.saga ? saga.open(c.L) : openCamp(pickL); };
 
 // ---------- Einführungskampagne ----------
@@ -97,8 +97,16 @@ function level(i) { // ersetzt die Partie durch eine kleine, die nur aus dieser 
 }
 function solo() {
   match = { game, g: 0, role: 'host', acc: 0, on: {}, step(dt) { if (state !== 'play' && state !== 'end') return; this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= 1 / 60) { this.acc -= 1 / 60; game.mark(); game.step(1 / 60); } }, help() {}, port() { const h = game.human; if (h.port > 0) h.port = 0; else game.startPort(h); }, hide() {}, leave() {} };
-  view.load(game); begin(); lock();
+  view.load(game); begin(); if (game.dryStart && !(camp.saga ? saga.beat(camp.L) : stars(camp.L.id)[0])) dryCard(); else lock();
 }
+function dryCard() { // Vor jedem noch nicht geschafften Level ohne Brunnen: Das Spiel wartet, bis die Karte weggetippt ist
+  const G = game, pot = G.saga ? 'Eimer' : 'Farbtöpfe', one = G.saga ? 'Eimer' : 'Farbtopf', L = G.pots.length;
+  state = 'dry'; $('dryInk').textContent = Math.floor(G.human.tank); $('dryTxt').textContent = 'Farbe hast du dabei, mehr nicht. Jedes neue Stück Weg kostet.';
+  $('dryList').innerHTML = [L ? `Unterwegs stehen <b>kleine ${pot}</b> mit etwas Farbe. Such sie!` : `Hier stehen auch keine ${pot}. Deine Farbe reicht nur für einen guten Weg.`, `Nimm den <b>sparsamsten Weg</b> ${L ? `von ${one} zu ${one} und dann ` : ''}zum Ziel.`, `${say4(kbd('[R]'))} bringt dich ${L ? `zum letzten ${one}` : 'an den Anfang'} zurück. <b>Deine Spur seitdem ist dann wieder weg.</b>`].map(t => `<li>${t}</li>`).join('');
+  $('dry').hidden = false; $('dryGo').focus();
+}
+function dryGo() { if (state !== 'dry') return; state = 'play'; $('dry').hidden = true; canvasFocus(); lock(); }
+$('dryGo').onclick = dryGo;
 function levelDone() {
   state = 'end'; view.mode = 'end'; view.over = 0; if (document.pointerLockElement) document.exitPointerLock(); $('hud').hidden = true;
   if (camp.saga) return sagaDone(); if (camp.L.lesson) return lessonDone(); $('ceStars').hidden = $('ceNext').hidden = false; $('ceAgain').textContent = 'Noch einmal';
@@ -136,7 +144,7 @@ function campHud(G, h, f) {
   const L = camp.L, k = L.lesson ? '' : L.star[0], v = k === 'ink' ? G.ink : G.time, wet = G.phase.kind === 'rain', base = G.W.base[h.face] === h.team, v0 = L.lesson ? 0 : L.star[1]; $('event').classList.toggle('slim', G.time > 12 || !$('alarm').hidden);
   $('event').style.setProperty('--k', wet ? KIND.rain[1] : KIND.calm[1]); $('evKind').textContent = wet ? 'Regen' : G.saga ? 'Kapitel ' + (L.ch + 1) : L.lesson ? 'Lektion ' + (pickL + 1) : 'Level ' + (pickL + 1 - LESSONS); $('evTitle').textContent = L.title; $('evText').textContent = G.text; $('evTime').textContent = L.rain ? Math.max(0, Math.ceil(G.left)) : ''; $('evTime').classList.remove('hot'); $('evBar').hidden = true;
   const t = L.lesson ? lessonHud(G, h) : `<span>Perlen ${G.gems} von ${G.pearls.length}</span><span class="${v > v0 ? 'off' : ''}">${k === 'ink' ? `Farbe ${Math.round(v)}, Stern bis ${v0}` : `Zeit ${Kampagne.clock(v)}, Stern bis ${Kampagne.clock(v0)}`}</span>`; if ($('evGoals').innerHTML !== t) $('evGoals').innerHTML = t;
-  $('tankLine').textContent = L.base ? (base ? (f < 1 ? 'Tankt auf …' : 'Voll') : h.lk ? 'Weg zur Basis frei' : 'Von der Basis abgeschnitten') : G.heat ? 'Neue Farbe hält nicht' : G.saga ? 'Eimer füllen dich auf' : 'Farbtöpfe füllen dich auf'; $('tankLine').classList.toggle('cut', !!L.base && !base && !h.lk);
+  $('tankLine').textContent = L.base ? (base ? (f < 1 ? 'Tankt auf …' : 'Voll') : h.lk ? 'Weg zur Basis frei' : 'Von der Basis abgeschnitten') : G.heat ? 'Neue Farbe hält nicht' : !G.pots.length ? 'Kein Brunnen, kein Eimer' : G.saga ? 'Kein Brunnen, nur Eimer' : 'Kein Brunnen, nur Farbtöpfe'; $('tankLine').classList.toggle('cut', !!L.base && !base && !h.lk);
 }
 
 // ---------- Raum ----------
@@ -202,6 +210,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) measure();
   if (e.code === 'Escape' && !$('saga').hidden) { $('saga').hidden = true; return; }
   if (e.code === 'Escape' && !$('camp').hidden) { $('camp').hidden = true; return; }
+  if (state === 'dry' && e.code === 'Escape') return dryGo();
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'play') return pause(true); if (state === 'pause') return pause(false); }
   if (state !== 'play' || e.ctrlKey || e.metaKey || e.altKey) return; if (GAMEKEYS.includes(e.code)) e.preventDefault(); keys.add(e.code); if (e.repeat) return;
   if (e.code === 'KeyQ') act.help(); if (game.swap && /^Digit[1-4]$/.test(e.code)) game.swap(+e.code[5] - 1); if (e.code === 'KeyR') act.port(); if (e.code === 'KeyM' || e.code === 'Tab') act.map();
@@ -338,13 +347,14 @@ function events() {
     if (e.type === 'soon' && !G.alarm) toast(`Gleich: ${e.phase.title}`, '#24304f', 6000);
     if (e.type === 'result') toast(e.text, e.ok ? '#1c9a55' : '#24304f', 7000);
     if (e.type === 'distress' && e.s.team === h.team) { if (e.s === h) { snd(700, 0.25, 0.12, 'square', 1100); snd(700, 0.25, 0.12, 'square', 1100, 0.3); } else if (!(G.t - e.s.told < 15)) { e.s.told = G.t; toast(`${e.s.name} sitzt fest und ruft um Hilfe!`, COL[h.team]); snd(600, 0.2, 0.07, 'square', 900); } }
-    if (e.type === 'swept') { view.splash(e.s.p, new THREE.Vector3(0, 1, 0), '#bfeaff', 18, 1.5); if (camp) { toast('Das Wasser war schneller. Weiter am letzten Farbtopf!', '#0a6fae', 6000); snd(500, 0.7, 0.14, 'sine', 90); } else if (e.s === h) { toast('Weggespült! Deine Farbe ist verloren.', '#0a6fae', 6000); snd(500, 0.7, 0.14, 'sine', 90); [0, 1, 2].forEach(i => snd(1250, 0.22, 0.07, 'sawtooth', 820, 2.4 + i * 0.3)); } else if (e.s.team === h.team) toast(`${e.s.name} wurde weggespült.`, COL[h.team]); }
+    if (e.type === 'swept') { view.splash(e.s.p, new THREE.Vector3(0, 1, 0), '#bfeaff', 18, 1.5); if (camp) { toast('Das Wasser war schneller. Zurück zum letzten Farbtopf!', '#0a6fae', 6000); snd(500, 0.7, 0.14, 'sine', 90); } else if (e.s === h) { toast('Weggespült! Deine Farbe ist verloren.', '#0a6fae', 6000); snd(500, 0.7, 0.14, 'sine', 90); [0, 1, 2].forEach(i => snd(1250, 0.22, 0.07, 'sawtooth', 820, 2.4 + i * 0.3)); } else if (e.s.team === h.team) toast(`${e.s.name} wurde weggespült.`, COL[h.team]); }
     if (e.type === 'bomb') { const d = Math.hypot(e.g.x - h.p[0], e.g.z - h.p[2]); snd(1100, 0.5, d < 25 ? 0.07 : 0.03, 'sine', 240); if (!(G.t - boomT < 40)) { boomT = G.t; toast('Eine Farbbombe ist aufgetaucht!', '#24304f'); } }
     if (e.type === 'burst' && e.g.type === 'bomb') { const d = Math.hypot(e.g.x - h.p[0], e.g.y - h.p[1], e.g.z - h.p[2]), v = Math.max(0.03, 0.22 * (1 - d / 40)); for (let i = 0; i < 4; i++) view.splash([e.g.x, e.g.y + 0.6 + i * 0.4, e.g.z], new THREE.Vector3(0, 1, 0), e.team, 22, 2.6); snd(130, 0.7, v, 'square', 30); snd(320, 0.35, v, 'sawtooth', 60); if (d < 16) view.shake = 1.2; if (camp) toast('Bumm! Der Weg ist frei.', COL[e.team]); else if (d < 25 || e.team === h.team) toast(`Team ${TEAMS[e.team].name} hat eine Farbbombe gezündet!`, COL[e.team]); }
     if (e.type === 'pot') { const n = wn(e.face); view.splash(wp(h), n, h.team, 16, 1.2); toast(`${G.saga ? 'Eimer' : 'Farbtopf'}: ${e.v} Farbe`, COL[h.team]); snd(300, 0.3, 0.12, 'sine', 900); }
     if (e.type === 'pearl') { view.splash(wp(h), wn(e.face), '#fff6d8', 12, 1.2); toast(`Perle ${G.gems} von ${G.pearls.length}`, '#ffb800'); tune([12, 16, 19], 0.08); }
     if (e.type === 'rescued' && e.m === h) toast(`${e.s.name} hat dich gerettet!`, COL[h.team]); if (e.type === 'full' && e.s === h) snd(500, 0.15, 0.08, 'sine', 900); if ((e.type === 'empty' || e.type === 'wall') && e.s === h) snd(150, 0.12, 0.1, 'square', 100);
     if (G.saga) sagaEvent(e, h);
+    if (e.type === 'port' && camp && G.dryStart) toast(`Zurück ${G.pots.some(p => p.used) ? `am letzten ${G.saga ? 'Eimer' : 'Farbtopf'}` : 'am Anfang'}. Deine Spur seitdem ist weg.`, '#24304f');
     if (e.type === 'ported') view.splash(wp(e.s), new THREE.Vector3(0, 1, 0), e.s.team, 16, 1.4), e.s === h && (view.snap = true);
   }
   G.events.length = 0;
@@ -360,7 +370,7 @@ function frame(dt, raw = dt) {
     else if (!game.human) { menu(); say('Dein Platz ist nicht mehr frei.'); return; }
   }
   if (state === 'load') game.events.length = 0; else events(); if (game.over && (state === 'play' || state === 'pause')) { $('pause').hidden = true; camp ? levelDone() : finish(); } if (game.over && state === 'menu') { game = demoGame(); view.load(game); }
-  if (film && film.g === game && !(reel && reel.p)) film.tick(); reelStep(dt); view.mix = game.over || state === 'load' ? 1 : state === 'menu' ? acc * 60 : match.role === 'host' ? match.acc * 60 : 1; view.update(dt); view.cam.updateMatrixWorld(); if (state === 'play' || state === 'pause') hud(dt); view.render();
+  if (film && film.g === game && !(reel && reel.p)) film.tick(); reelStep(dt); view.mix = game.over || state === 'load' ? 1 : state === 'menu' ? acc * 60 : match.role === 'host' ? match.acc * 60 : 1; view.update(dt); view.cam.updateMatrixWorld(); if (state === 'play' || state === 'pause' || state === 'dry') hud(dt); view.render();
 }
 function loop(t) { const raw = t - last || 16, dt = Math.min(0.05, raw / 1000); last = t; if (!window.__stop) { if (raw < 400) view.tuneSpeed(raw); const a = performance.now(); frame(dt, Math.min(0.1, raw / 1000)); if (raw < 400) meter(raw, performance.now() - a); } requestAnimationFrame(loop); }
 // ---------- Messanzeige (Taste F) ----------

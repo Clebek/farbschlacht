@@ -131,7 +131,7 @@ class Quelle extends Solo {
 
   // ---------- Rückkehr zum letzten Farbtopf: Alles steht wieder wie in jenem Moment ----------
   snapshot() {
-    const s = this.human; return { face: s.face, tank: s.tank, h: s.h.slice(), who: this.crew.indexOf(s), ink: this.ink, own: this.own.slice(), amt: this.amt.slice(), lev: this.lev.slice(), goals: this.W.goals.map(g => [g.amt.slice(), g.face, g.done, g.owner]), pots: this.pots.map(p => p.used), drops: this.drops.map(p => p.used),
+    const s = this.human; return { ...this.keep(), face: s.face, tank: s.tank, h: s.h.slice(), who: this.crew.indexOf(s), drops: this.drops.map(p => p.used),
       snails: this.snails.map(s => ({ face: s.face, p: s.p.slice(), h: s.h.slice(), tank: s.tank, free: s.free, stuck: s.stuck, li: s.li })) };
   }
   save(s) { if (this.saga) this.stop = this.snapshot(); else super.save(s); }
@@ -139,10 +139,9 @@ class Quelle extends Solo {
     if (this.over || this.won) return; const s = this.human, C = this.stop, F = this.W.level.flood, W = this.W; this.falls++; this.emit(why === 'port' ? 'port' : 'caught', { s, why });
     if (W.level.base) { s.tank = 0; const f = W.bases[s.team].spawn[2]; this.place(s, f, null); s.port = 0; s.wish = null; this.emit('ported', { s }); return; } // mit eigenem Brunnen: Farbe weg, Wege bleiben
     if (F) { const y = W.c[C.face * 3 + 1] - 3.5 - Sim.EBB; this.wave = Math.min(this.wave, y > 0 ? y / F[1] : -F[0]); this.level = this.sea; }
-    this.bursts = []; for (let q = 0; q < this.own.length; q++) if (this.own[q] !== C.own[q] || this.amt[q] !== C.amt[q] || this.lev[q] !== C.lev[q]) this.put(q, q / SS | 0, C.own[q], C.amt[q], C.lev[q]); this.relink(); this.ink = C.ink;
-    W.goals.forEach((g, i) => { const [a, f, d, o] = C.goals[i]; if (g.type === 'bomb') this.setBomb(g, f); g.amt = a.slice(); g.done = d; g.owner = o; }); this.pots.forEach((p, i) => { p.used = C.pots[i]; }); this.drops.forEach((p, i) => { p.used = C.drops[i]; });
+    this.rewind(C); this.drops.forEach((p, i) => { p.used = C.drops[i]; });
     this.snails.forEach((s, i) => { const o = C.snails[i]; Object.assign(s, { face: o.face, p: o.p.slice(), h: o.h.slice(), tank: o.tank, free: o.free, stuck: o.stuck, li: o.li, distress: !!o.stuck, held: 0, wish: null, act: false, slow: 0, blocked: 0, port: 0, last: null }); if (!W.walk[s.face]) this.slip(s); });
-    this.human = this.crew[C.who]; this.connT = 0; this.emit('ported', { s: this.human });
+    this.human = this.crew[C.who]; this.emit('ported', { s: this.human });
   }
 
   // ---------- Schnecken wechseln ----------

@@ -41,9 +41,9 @@ class Solo extends Game {
     const spot = ([x, y, z, d]) => { const f = W.at(x + MID, y, z + MID, DN.indexOf(d)); if (f < 0) throw new Error(`${L.id}: Feld ${[x, y, z, d]} liegt nicht frei`); return f; };
     const scale = L.role ? 1 : h.cap / 52; this.pots = (L.pots || []).map(p => ({ face: spot(p), v: Math.round(p[4] * scale), used: false })); this.pearls = (L.pearls || []).map(p => ({ face: spot(p), used: false }));
     for (const o of L.paint || []) if (o[0] === 'b') this.box(o); else this.line(o); this.relink();
-    h.tank = Math.round(h.cap * (L.tank || 1)); this.place(h, f, DIRS[DN.indexOf(L.start[4])]); this.save(h);
+    h.tank = Math.round(h.cap * (L.tank || 1)); this.place(h, f, DIRS[DN.indexOf(L.start[4])]);
     for (const g of W.goals) if (g.at) this.setBomb(g, W.at(...g.at));
-    this.events = [];
+    this.save(h); this.events = [];
   }
   // ---------- Vorbemalte Flächen ----------
   dab(q, f, t, l, a) { if (l) { if (a >= 128 || (this.amt[q] < 128 && a > this.amt[q])) this.put(q, f, t, a, l); } else if (this.amt[q] > 255 - a) this.put(q, f, 255 - a ? this.own[q] : -1, 255 - a, this.lev[q]); }
@@ -98,11 +98,18 @@ class Solo extends Game {
     this.won = true; this.endT = 1.6; this.burst(g, me, 8, 2, true); this.emit('won', {});
   }
   place(s, f, h) { const W = this.W, n = DIRS[W.dir[f]]; s.face = f; for (let i = 0; i < 3; i++) s.p[i] = W.c[f * 3 + i]; if (h && !n.some((v, i) => v * h[i])) s.h = h.slice(); else s.h = DIRS[TANG[W.dir[f]][0]].slice(); }
-  save(s) { this.stop = { face: s.face, tank: s.tank, h: s.h.slice() }; }
+  // Zwischenstopp am Farbtopf: Wer zurückkehrt, verliert alles, was seitdem gemalt und gefüllt wurde. Sonst ließe sich der Weg mit [R] umsonst Stück für Stück verlängern
+  keep() { return { ink: this.ink, own: this.own.slice(), amt: this.amt.slice(), lev: this.lev.slice(), goals: this.W.goals.map(g => [g.amt.slice(), g.face, g.done, g.owner]), pots: this.pots.map(p => p.used) }; }
+  rewind(C) {
+    this.bursts = []; for (let q = 0; q < this.own.length; q++) if (this.own[q] !== C.own[q] || this.amt[q] !== C.amt[q] || this.lev[q] !== C.lev[q]) this.put(q, q / SS | 0, C.own[q], C.amt[q], C.lev[q]); this.relink(); this.ink = C.ink; this.connT = 0;
+    this.W.goals.forEach((g, i) => { const [a, f, d, o] = C.goals[i]; if (g.type === 'bomb') this.setBomb(g, f); g.amt = a.slice(); g.done = d; g.owner = o; }); this.pots.forEach((p, i) => { p.used = C.pots[i]; });
+  }
+  get dryStart() { return !this.L.base && !this.L.heat; } // kein eigener Brunnen: Farbe gibt es nur aus Farbtöpfen
+  save(s) { this.stop = { ...(this.L.base ? {} : this.keep()), face: s.face, tank: s.tank, h: s.h.slice() }; }
   back(why) { // zurück zum letzten Farbtopf, bei Flut mit etwas Vorsprung
     const s = this.human, C = this.stop, F = this.W.level.flood; if (this.over || this.won) return; this.falls++; this.emit(why === 'flood' ? 'swept' : 'port', { s });
     if (F) { const y = this.W.c[C.face * 3 + 1] - 3.5 - EBB; this.wave = Math.min(this.wave, y > 0 ? y / F[1] : -F[0]); this.level = this.sea; }
-    s.port = 0; s.wish = null; s.act = false; s.slow = s.blocked = 0; s.tank = C.tank; this.place(s, C.face, C.h); this.emit('ported', { s });
+    if (C.own) this.rewind(C); s.port = 0; s.wish = null; s.act = false; s.slow = s.blocked = 0; s.tank = C.tank; this.place(s, C.face, C.h); this.emit('ported', { s });
   }
   startPort(s) { if (this.W.level.base) super.startPort(s); else this.back('port'); } // mit Basis wie im großen Spiel: Der Rückteleport dauert länger als der Weg
   callHelp() {}
@@ -140,7 +147,7 @@ class Solo extends Game {
   get text() { return this.L.text.replaceAll('{r}', this.mateName); }
   get tip() { return this.tipAt >= 0 && this.tipT > 0 ? this.W.level.tips[this.tipAt][4] : this.say; }
   hint() { // Tasten stehen in eckigen Klammern
-    const h = this.human, g = this.W.goals[this.W.padOf[h.face]], base = this.W.base[h.face] === h.team, refill = this.W.level.base ? h.lk ? 'Auf deiner Spur kommst du gratis zurück zur Basis.' : '[R] bringt dich langsam zurück zur Basis.' : '[R] bringt dich zurück zum letzten Farbtopf.';
+    const h = this.human, g = this.W.goals[this.W.padOf[h.face]], base = this.W.base[h.face] === h.team, refill = this.W.level.base ? h.lk ? 'Auf deiner Spur kommst du gratis zurück zur Basis.' : '[R] bringt dich langsam zurück zur Basis.' : '[R] bringt dich zurück zum letzten Farbtopf. Deine Spur seitdem verschwindet.';
     if (this.won || this.lost) return ''; if (h.port > 0) return `Rückteleport: noch ${Math.ceil(h.port)} s. Bewegen bricht ab.`; if (this.W.level.flood && this.level > 1 && h.p[1] < this.level + 1.6) return 'Das Wasser hat dich gleich! Nach oben!';
     if (this.sayAt >= 0 && this.L.says[this.sayAt][0] === 'cut' && !h.lk && !base) return this.say;
     if (g && this.accepts(g, h.team) > 0 && !(h.blocked > 0)) return h.tank > 0.5 ? g.type === 'bomb' ? '[Leertaste] halten: Farbbombe füllen und zünden' : `[Leertaste] halten: ${g.name} füllen${g.info ? '. ' + g.info : ''}` : 'Speicher leer. ' + refill;
