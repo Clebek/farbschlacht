@@ -35,10 +35,10 @@ class View {
     const hemi = new T.HemisphereLight(0xffffff, 0xcfe2ff, 1.75); s.add(hemi); this.hemi = hemi;
     const sun = this.sun = new T.DirectionalLight(0xfff1d8, 2.1); sun.position.set(Sim.MID + 26 * Sim.K, 44 * Sim.K, Sim.MID + 18 * Sim.K); sun.target.position.set(Sim.MID, 5, Sim.MID); s.add(sun, sun.target);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const c = sun.shadow.camera; c.left = c.bottom = -36 * Sim.K; c.right = c.top = 36 * Sim.K; c.near = 5; c.far = 110 * Sim.K; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
-    this.makeSky(s); this.makeSea(s, W); this.makeCity(s, W);
-    this.goals = W.goals.map(g => this.makeGoal(s, g)); this.block = this.goals.map(v => [v.o, v.h, v.g.r ? v.g.r + 0.75 : 1.75]); W.bases.forEach(b => { if (!b.start) this.makeBase(s, b); }); this.makeFinds(s, game);
+    this.makeSky(s); this.makeSea(s, W); this.rides = (W.bodies || []).map(() => { const g = new T.Group(); g.matrixAutoUpdate = false; s.add(g); return g; }); this.makeCity(s, W); this.mix = 1; this.carry();
+    this.goals = W.goals.map(g => { const b = this.rides[g.body], v = this.makeGoal(b || s, g); if (b) this.shade(v.o, MOVES); return v; }); this.block = this.goals.filter(v => !this.rides[v.g.body]).map(v => [v.o, v.h, v.g.r ? v.g.r + 0.75 : 1.75]); W.bases.forEach(b => { if (!b.start) this.makeBase(s, b); }); this.makeFinds(s, game);
     this.snails = game.snails.map(x => this.makeSnail(s, x));
-    this.makeDrops(s); this.makeRain(s); this.makePalms(s, W);
+    this.makeDrops(s); this.makeRain(s); this.makePalms(s, W); this.saga = game.saga ? new QuelleBild(this, s, game) : null;
     this.rainAmt = this.hot = this.pRain = this.pHeat = 0; this.seaY = game.sea ?? Sim.EBB; this.mode = 'orbit'; this.orbit = 0.6; this.over = 0; this.still = false; this.applyQuality();
   }
   makeSky(s) {
@@ -79,15 +79,15 @@ class View {
     const HOLE = `
         bool inner=!gl_FrontFacing;
         { // Loch in Mauern, die die Sicht auf die eigene Schnecke verdecken; dahinter sieht man die Innenwände
-          vec3 ab=uPl-cameraPosition,aw=vW-cameraPosition;float tt=dot(aw,ab)/dot(ab,ab);
+          vec3 ab=uPl-cameraPosition,aw=vG-cameraPosition;float tt=dot(aw,ab)/dot(ab,ab);
           if(inner&&(uHole<.5||tt<1.02))discard;
-          if(uHole>.5&&tt<.93&&dot(vW-uPl,uUp)>-.2){float dl=length(aw-ab*tt);float b=hh(floor(gl_FragCoord.xy/2.));if(dl<.35+min(1.,(1.-tt)*3.)*.75+b*.22)discard;}}`;
+          if(uHole>.5&&tt<.93&&dot(vG-uPl,uUp)>-.2){float dl=length(aw-ab*tt);float b=hh(floor(gl_FragCoord.xy/2.));if(dl<.35+min(1.,(1.-tt)*3.)*.75+b*.22)discard;}}`;
     // Jedes Feld wird nur dort feiner unterteilt, wo eine Kante gerundet ist
     // Die Stadt liegt in Blöcken vor: Was nicht im Bild ist, fällt weg, und Nahes wird vor Fernem gezeichnet
     const parts = new Map(), CELL = 15, R = Sim.ROUND, o = [0, 0, 0, 0, 0, 0], q4 = [0.62, 0.76, 0.88, 1];
     W.F.forEach(([x, y, z, d], f) => {
-      const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), cy = y < Sim.TOWN - 1 ? 0 : 1, key = cx + ',' + cy + ',' + cz; let P = parts.get(key); if (!P) parts.set(key, P = { at: [cx * CELL + 7, cy ? 10 : 2, cz * CELL + 7], pos: [], nor: [], ao: [], uv: [], id: [], dc: [], ax: [], idx: [], far: [] }); const { pos, nor, ao, uv, id, dc, ax } = P;
-      const N = DIRS[d], tu = DIRS[TANG[d][0]], tv = DIRS[TANG[d][2]], rd = i => W.rad[f * 4 + i], k = i => W.kind[f * 4 + i];
+      const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), cy = y < Sim.TOWN - 1 ? 0 : 1, ride = W.bodyOf ? W.bodyOf[f] : -1, key = cx + ',' + cy + ',' + cz + ',' + ride; let P = parts.get(key); if (!P) parts.set(key, P = { ride, at: [cx * CELL + 7, cy ? 10 : 2, cz * CELL + 7], pos: [], nor: [], ao: [], uv: [], id: [], dc: [], ax: [], idx: [], far: [] }); const { pos, nor, ao, uv, id, dc, ax } = P;
+      const N = DIRS[d], tu = DIRS[TANG[d][0]], tv = DIRS[TANG[d][2]], rd = i => W.rad[f * 4 + i], k = i => W.shape[f * 4 + i];
       const lines = (lo, hi, taper) => { const l = [0]; if (lo) l.push(R * 0.25, R * 0.5, R * 0.75, R); if (taper) { if (!lo) l.push(R); l.push(0.4, 0.5, 0.6, 1 - R); } if (hi) { if (!taper) l.push(1 - R); l.push(1 - R * 0.75, 1 - R * 0.5, 1 - R * 0.25); } l.push(1); return l; };
       const u0 = k(1) && (rd(0) || rd(2)), u1 = k(0) && (rd(1) || rd(3)), v0 = k(3) && (rd(0) || rd(1)), v1 = k(2) && (rd(2) || rd(3));
       const tpV = (k(1) && rd(0) !== rd(2)) || (k(0) && rd(1) !== rd(3)), tpU = (k(3) && rd(0) !== rd(1)) || (k(2) && rd(2) !== rd(3));
@@ -102,14 +102,14 @@ class View {
     const S = Sim.S; this.per = Math.floor(1024 / S); this.th = Math.ceil(W.nF / this.per) * S; this.tdata = new Uint8Array(1024 * this.th * 4);
     this.ptex = new T.DataTexture(this.tdata, 1024, this.th); this.ptex.needsUpdate = true; this.todo = new Set();
     const U = this.U = { uT: { value: this.ptex }, uW: { value: this.per }, uHeat: { value: 0 }, uC: { value: COL.map(C) }, uPl: { value: V(0, 0, 0) }, uUp: { value: V(0, 1, 0) }, uHole: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uSea: { value: Sim.EBB }, uTint: { value: new T.Vector3(...W.map.tint) } };
-    const m = new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide, shadowSide: T.BackSide });
+    const make = own => { const m = new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide, shadowSide: T.BackSide });
     m.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, U);
+      Object.assign(sh.uniforms, U, own);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-        invariant gl_Position;attribute float aAo,aId,aDc,aAx;attribute vec2 aP;varying float vAo;varying vec2 vP;varying vec3 vW;flat varying float vId,vDc,vAx;`)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAo=aAo;vP=aP;vId=aId;vDc=aDc;vAx=aAx;vW=(modelMatrix*vec4(position,1.)).xyz;');
+        invariant gl_Position;attribute float aAo,aId,aDc,aAx;attribute vec2 aP;uniform mat4 uInv;varying float vAo;varying vec2 vP;varying vec3 vW,vG;flat varying float vId,vDc,vAx;`)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAo=aAo;vP=aP;vId=aId;vDc=aDc;vAx=aAx;vG=(modelMatrix*vec4(position,1.)).xyz;vW=(uInv*vec4(vG,1.)).xyz;'); // vG: Ort in der Welt, vW: Ort auf dem Bauteil, damit Muster mitfahren
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying float vAo;varying vec2 vP;varying vec3 vW;flat varying float vId,vDc,vAx;
+        varying float vAo;varying vec2 vP;varying vec3 vW,vG;flat varying float vId,vDc,vAx;
         uniform sampler2D uT;uniform float uW,uHole,uTime,uWet,uHeat,uSea;uniform vec3 uC[4],uPl,uUp,uTint;
         float h3(vec3 q){q=fract(q*.1031);q+=dot(q,q.zyx+31.32);return fract((q.x+q.y)*q.z);}
         #ifdef SPAR
@@ -168,20 +168,21 @@ ${HOLE}
             float cr=1.-smoothstep(.03,.09,sqrt(d2)-sqrt(d1));k=mix(k,mix(k*.88+.08,dark*.7,cr),uHeat);}
           k=mix(k,k*.7,max(ink*.6,cut*.25));col=mix(col,k,a);}
         col=mix(col,col*vec3(.72,.80,.92),uWet*.7);
-        col=mix(col,col*vec3(.30,.62,.78),(1.-smoothstep(uSea-.12,uSea,vW.y))*.75);
+        col=mix(col,col*vec3(.30,.62,.78),(1.-smoothstep(uSea-.12,uSea,vG.y))*.75);
         if(inner)col=vec3(.60,.68,.82);
         diffuseColor.rgb*=col*vAo;`);
-    };
+    }; m.depthWrite = false; return m; };
+    const m = make({ uInv: { value: new T.Matrix4() } }), rides = this.rides.map(g => make({ uInv: { value: g.inv = new T.Matrix4() }, uTint: { value: new T.Vector3(1, 0.93, 0.8) } })); this.cityMats = [m, ...rides]; // bewegliche Bauteile sind aus wärmerem Stein
     // Zuerst nur die Tiefe, dann die teure Farbe allein für das, was wirklich zu sehen ist
     const deep = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { uPl: U.uPl, uUp: U.uUp, uHole: U.uHole }, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-      vertexShader: 'invariant gl_Position;varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;vec4 mvPosition=vec4(position,1.);mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;}',
-      fragmentShader: `varying vec3 vW;uniform float uHole;uniform vec3 uPl,uUp;float hh(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*4375.5);}void main(){${HOLE}
+      vertexShader: 'invariant gl_Position;varying vec3 vG;void main(){vG=(modelMatrix*vec4(position,1.)).xyz;vec4 mvPosition=vec4(position,1.);mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;}',
+      fragmentShader: `varying vec3 vG;uniform float uHole;uniform vec3 uPl,uUp;float hh(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*4375.5);}void main(){${HOLE}
         gl_FragColor=vec4(1.);}` });
-    m.depthWrite = false; this.tris = 0; this.city = []; this.cityMat = m;
+    this.tris = 0; this.city = [];
     for (const P of parts.values()) {
       const g = new T.BufferGeometry(), A = (k, a, n) => g.setAttribute(k, new T.BufferAttribute(new Float32Array(a), n)); A('position', P.pos, 3); A('normal', P.nor, 3); A('aAo', P.ao, 1); A('aP', P.uv, 2); A('aId', P.id, 1); A('aDc', P.dc, 1); A('aAx', P.ax, 1); g.setIndex(P.idx); this.tris += P.idx.length / 3; g.computeBoundingSphere();
       const f = new T.BufferGeometry(); for (const k in g.attributes) f.setAttribute(k, g.attributes[k]); f.setIndex(P.far); f.boundingSphere = g.boundingSphere;
-      const mesh = new T.Mesh(g, m), pre = new T.Mesh(g, deep); mesh.position.set(...P.at); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STILL); mesh.renderOrder = -1; pre.renderOrder = -2; mesh.add(pre); s.add(mesh); this.city.push([mesh, pre, g, f]);
+      const on = P.ride >= 0, mesh = new T.Mesh(g, on ? rides[P.ride] : m), pre = new T.Mesh(g, deep); mesh.position.set(...P.at); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(on ? MOVES : STILL); mesh.renderOrder = -1; pre.renderOrder = -2; mesh.add(pre); (on ? this.rides[P.ride] : s).add(mesh); this.city.push([mesh, pre, g, on ? g : f]);
     }
     for (let f = 0; f < W.nF; f++) this.put(f);
   }
@@ -299,7 +300,7 @@ ${HOLE}
   // Kampagne: Farbtöpfe und Perlen, sie stehen auch an Wänden und Decken
   makeFinds(s, G) {
     this.finds = []; for (const [k, list] of [['pot', G.pots || []], ['pearl', G.pearls || []]]) for (const p of list) {
-      const n = dirV[G.W.dir[p.face]], o = new T.Group(), b = new T.Group(); o.position.set(...G.W.c.subarray(p.face * 3, p.face * 3 + 3)); o.quaternion.setFromUnitVectors(V(0, 1, 0), n); o.add(b); s.add(o);
+      const n = dirV[G.W.dir[p.face]], o = new T.Group(), b = new T.Group(); o.position.set(...G.W.c.subarray(p.face * 3, p.face * 3 + 3)); o.quaternion.setFromUnitVectors(V(0, 1, 0), n); o.add(b); (this.rides[G.W.bodyOf ? G.W.bodyOf[p.face] : -1] || s).add(o);
       if (k === 'pot') {
         const c = this.toon(COL[G.human.team]), w = this.toon('#ffffff', { side: T.DoubleSide }); this.add(b, new T.CylinderGeometry(0.42, 0.33, 0.6, 20, 1, true), w, 0, 0.32); this.add(b, new T.CylinderGeometry(0.39, 0.39, 0.06, 20), c, 0, 0.56, 0, 0); this.add(b, new T.TorusGeometry(0.42, 0.05, 8, 22), this.toon('#ffc414'), 0, 0.62, 0, 0.02).rotation.x = Math.PI / 2;
         for (let i = 0; i < 4; i++) { const a = i * 1.7, h = 0.16 + i % 2 * 0.12; this.add(b, new T.CapsuleGeometry(0.075, h, 4, 8), c, Math.cos(a) * 0.42, 0.56 - h / 2, Math.sin(a) * 0.42, 0); }
@@ -339,9 +340,10 @@ ${HOLE}
     if (sn.role === 'tank') { this.add(shell, new T.CylinderGeometry(0.2, 0.17, 0.26, 14), this.toon('#ffffff'), 0, 0.5, 0); this.add(shell, new T.CylinderGeometry(0.175, 0.175, 0.05, 14), c, 0, 0.63, 0, 0); }
     if (sn.role === 'scout') { const b = this.add(shell, new T.ConeGeometry(0.13, 0.5, 10), this.toon('#ffffff'), 0, 0.12, -0.56); b.rotation.x = -1.9; const b2 = this.add(body, new T.TorusGeometry(0.21, 0.05, 8, 18), this.toon('#ffffff'), 0, 0.34, 0.42); b2.rotation.x = 1.2; }
     if (sn.role === 'mason') { const r = new T.Group(); r.position.set(0, 0.18, -0.68); body.add(r); const k = this.add(r, new T.CylinderGeometry(0.13, 0.13, 0.72, 14), this.toon('#ffffff')); k.rotation.z = Math.PI / 2; }
+    if (window.Tracht) Tracht.dress(this, sn, shell, body, c);
     this.fuse(root, [body, foot, shell, ...eyes.flat()]); this.shade(root, MOVES); root.scale.setScalar(R.size * 1.12);
-    if (sn === this.game.human) { const ring = new T.Mesh(new T.RingGeometry(0.72, 0.8, 32), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: T.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; root.add(ring); }
-    const gull = this.makeGull(s); return { sn, root, body, gull, shell, eyes, foot, up: V(0, 1, 0), pos: V(...sn.p), q: new T.Quaternion(), ph: sn.id * 1.7 };
+    let ring = null; if (sn === this.game.human || (this.game.crew && this.game.crew.includes(sn))) { ring = new T.Mesh(new T.RingGeometry(0.72, 0.8, 32), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: T.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; root.add(ring); }
+    const gull = this.makeGull(s); return { ring, sn, root, body, gull, shell, eyes, foot, up: V(0, 1, 0), pos: V(...sn.p), q: new T.Quaternion(), ph: sn.id * 1.7 };
   }
   // Schnecke neu aufbauen, wenn Rolle oder eigene Schnecke wechselt
   redo(sn) { const i = this.game.snails.indexOf(sn), v = this.snails[i]; this.scene.remove(v.root, v.gull.o); for (const x of [v.root, v.gull.o]) x.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.snails[i] = this.makeSnail(this.scene, sn); }
@@ -381,23 +383,34 @@ ${HOLE}
   // Richtung aus Tasten: relativ zur Kamera, auf die Fläche unter der Schnecke gedreht
   wish(f, r) {
     if (!f && !r) return null; const right = this.fwd.clone().cross(this.up), w = this.fwd.clone().multiplyScalar(f).addScaledVector(right, r).normalize();
-    w.applyQuaternion(new T.Quaternion().setFromUnitVectors(this.up, dirV[this.game.W.dir[this.game.human.face]])); return [w.x, w.y, w.z];
+    const f0 = this.game.human.face, b = this.ride(f0); w.applyQuaternion(new T.Quaternion().setFromUnitVectors(this.up, this.normal(f0))); if (b) w.applyQuaternion(b.turn.clone().invert()); return [w.x, w.y, w.z];
   }
+  // Bewegliche Bauteile der Hauptkampagne: Ihre Lage wird wie die der Schnecken zwischen den Schritten gemischt
+  carry() {
+    const W = this.game.W, AX = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)]; this.rides.forEach((g, i) => {
+      const b = W.bodies[i], p = b.pose, l = b.last || p, k = this.mix < 1 ? this.mix : 1, a = Math.abs(p.a - l.a) < 1 ? l.a + (p.a - l.a) * k : p.a, q = new T.Quaternion().setFromAxisAngle(AX[b.ax], a * Math.PI / 2), d = p.d.map((v, j) => l.d[j] + (v - l.d[j]) * k + b.piv[j]);
+      const o = V(...b.piv).add(V(...b.park)).negate().applyQuaternion(q); g.spun = g.turn ? q.clone().multiply(g.turn.clone().invert()) : new T.Quaternion(); g.step = g.turn ? g.matrix.clone().invert() : null; g.turn = q; g.matrix.compose(V(o.x + d[0], o.y + d[1], o.z + d[2]), q, V(1, 1, 1)); if (g.step) g.step.premultiply(g.matrix); g.matrixWorldNeedsUpdate = true; if (g.inv) g.inv.copy(g.matrix).invert(); g.dy = d[1] - b.piv[1] - b.park[1];
+    });
+  }
+  ride(f) { const W = this.game.W; return W.bodyOf ? this.rides[W.bodyOf[f]] : undefined; }
+  normal(f) { const n = dirV[this.game.W.dir[f]], b = this.ride(f); return b ? n.clone().applyQuaternion(b.turn) : n; }
+  heading(s) { const h = V(...s.h), b = this.ride(s.face); return b ? h.applyQuaternion(b.turn) : h; }
   // Boden unter der Schnecke. Die Regeln rechnen in festen Schritten; dazwischen wird die Lage gemischt, sonst ruckelt es
   ground(s) {
-    const a = this.under(s.face, s.p), k = this.mix, l = s.last; if (!(k < 1) || !l || !(Math.abs(l[1] - s.p[0]) + Math.abs(l[2] - s.p[1]) + Math.abs(l[3] - s.p[2]) < 0.6)) return a;
-    const b = this.under(l[0], [l[1], l[2], l[3]]); a[0].lerpVectors(b[0], a[0], k); a[1].lerpVectors(b[1], a[1], k).normalize(); return a;
+    const a = this.under(s.face, s.p), k = this.mix, l = s.last; if (!(k < 1) || !l) return a;
+    const b = this.under(l[0], [l[1], l[2], l[3]]); if (b[0].distanceTo(a[0]) > 0.6) return a; a[0].lerpVectors(b[0], a[0], k); a[1].lerpVectors(b[1], a[1], k).normalize(); return a;
   }
-  under(face, p) { const W = this.game.W, [u, v] = W.uv(face, p), o = W.surf(face, u, v, this.o6 = this.o6 || [0, 0, 0, 0, 0, 0]); return [V(o[0], o[1], o[2]), V(o[3], o[4], o[5])]; }
+  under(face, p) { const W = this.game.W, [u, v] = W.uv(face, p), o = W.surf(face, u, v, this.o6 = this.o6 || [0, 0, 0, 0, 0, 0]); const P = V(o[0], o[1], o[2]), n = V(o[3], o[4], o[5]), b = this.ride(face); if (b) { P.applyMatrix4(b.matrix); n.applyQuaternion(b.turn); } return [P, n]; }
   follow(dt, snap) {
-    const h = this.game.human, [hp, n] = this.ground(h), q = new T.Quaternion().setFromUnitVectors(this.up, n), k = snap ? 1 : 1 - Math.exp(-4.5 * dt);
+    const h = this.game.human, on = this.ride(h.face); if (on && !snap) { if (on.step) this.at.applyMatrix4(on.step); this.up.applyQuaternion(on.spun); this.fwd.applyQuaternion(on.spun); } // dreht sich das Bauteil, dreht sich die Kamera mit
+    const [hp, n] = this.ground(h), q = new T.Quaternion().setFromUnitVectors(this.up, n), k = snap ? 1 : 1 - Math.exp(-4.5 * dt);
     const st = new T.Quaternion().slerp(q, k); this.up.applyQuaternion(st).normalize(); this.fwd.applyQuaternion(st); this.fwd.addScaledVector(this.up, -this.fwd.dot(this.up)).normalize();
     this.lookT = Math.max(0, (this.lookT || 0) - dt);
-    if (h.moving && !this.lookT) { const d = V(...h.h).applyQuaternion(new T.Quaternion().setFromUnitVectors(dirV[this.game.W.dir[h.face]], this.up)); const a = Math.atan2(this.fwd.clone().cross(d).dot(this.up), this.fwd.dot(d)); if (Math.abs(a) < 2.5) this.fwd.applyAxisAngle(this.up, a * (1 - Math.exp(-(this.touch ? 2 : 1.3) * dt))); }
+    if (h.moving && !this.lookT) { const d = this.heading(h).applyQuaternion(new T.Quaternion().setFromUnitVectors(this.normal(h.face), this.up)); const a = Math.atan2(this.fwd.clone().cross(d).dot(this.up), this.fwd.dot(d)); if (Math.abs(a) < 2.5) this.fwd.applyAxisAngle(this.up, a * (1 - Math.exp(-(this.touch ? 2 : 1.3) * dt))); }
     const tgt = hp.addScaledVector(this.up, 0.9); if (snap || this.at.distanceTo(tgt) > 12) this.at.copy(tgt); else this.at.lerp(tgt, 1 - Math.exp(-14 * dt));
     const dir = this.fwd.clone().multiplyScalar(-Math.cos(this.pitch)).addScaledVector(this.up, Math.sin(this.pitch));
     // etwas näher heran, wenn eine Mauer im Weg ist; den Rest erledigt das Sichtloch
-    let d = 1; for (; d < this.dist; d += 0.25) { const p = this.at.clone().addScaledVector(dir, d); if (this.game.W.solid(Math.round(p.x), Math.floor(p.y), Math.round(p.z))) break; }
+    let d = 1; for (; d < this.dist; d += 0.25) { const p = this.at.clone().addScaledVector(dir, d); if ((this.game.W.wall || this.game.W.solid)(Math.round(p.x), Math.floor(p.y), Math.round(p.z))) break; }
     const want = Math.max(Math.min(this.dist, 2.8), Math.min(this.dist, d - 0.3)); this.cd = snap || !this.cd ? want : this.cd + (want - this.cd) * (1 - Math.exp(-(want < this.cd ? 9 : 3) * dt));
     this.cam.position.copy(this.at).addScaledVector(dir, this.cd); this.cam.up.copy(this.up); this.cam.lookAt(this.at.clone().addScaledVector(this.up, 0.35));
   }
@@ -414,16 +427,17 @@ ${HOLE}
     this.rainAmt += (wet - this.rainAmt) * (1 - Math.exp(-1.6 * dt)); const ra = Math.max(this.rainAmt, this.pRain * 0.75);
     this.skyMat.uniforms.d.value = this.seaMat.uniforms.d.value = ra; this.sun.intensity = 2.1 - 1.3 * ra; this.hemi.intensity = 1.75 - 0.25 * ra; U.uWet.value = Math.max(0, this.rainAmt - 0.45); this.scene.fog.color.set('#bfe9f7').lerp(C('#75879b'), ra);
     this.hot = (this.hot || 0) + (((fk ? fk === 'heat' : !g.over && g.heat) ? 1 : 0) - (this.hot || 0)) * (1 - Math.exp(-1.8 * dt)); U.uHeat.value = this.hot; const ho = Math.max(this.hot, this.pHeat * (0.75 + 0.12 * Math.sin(t * 7))); this.skyMat.uniforms.o.value = ho; this.sun.color.set('#fff1d8').lerp(C('#ffe0a6'), ho); this.hemi.color.set('#ffffff').lerp(C('#fff0d6'), ho); this.sun.intensity += 0.5 * ho;
-    for (const v of this.snails) this.snailPose(v, dt, t);
+    this.carry(); for (const v of this.snails) { this.snailPose(v, dt, t); if (v.ring) v.ring.visible = v.sn === g.human; }
     if (this.mode === 'play') { const me = this.snails.find(v => v.sn === g.human); if (me && me.fly) { // Kamera begleitet den Flug
       const h = me.pos, b = W.bases[g.human.team], a = Math.atan2(h.z - b.z, h.x - b.x), want = V(h.x + Math.cos(a) * 9, h.y + 5.5, h.z + Math.sin(a) * 9); if (!this.flew) { this.at.copy(h); this.cam.position.copy(want); } this.at.lerp(h, 1 - Math.exp(-8 * dt)); this.cam.position.lerp(want, 1 - Math.exp(-2.5 * dt)); this.cam.up.set(0, 1, 0); this.up.set(0, 1, 0); this.cam.lookAt(this.at.x, this.at.y + 0.8, this.at.z); this.flew = true; }
       else { this.follow(dt, this.snap || this.flew); this.snap = this.flew = false; } } else if (this.mode === 'map') this.orbitCam(dt, 26 * Sim.K, 5 + 40 * Sim.K, 0.05); else if (this.mode === 'film') { this.orbit += dt * 0.07; this.cam.up.set(0, 1, 0); const cx = Math.cos(this.orbit), cz = Math.sin(this.orbit); this.cam.position.set(Sim.MID + cx * 30, 78, Sim.MID + cz * 30); this.cam.lookAt(Sim.MID + cx * 8, 0, Sim.MID + cz * 8); } else if (this.mode === 'end') { this.over = Math.min(1, this.over + dt / 5); const e = 1 - (1 - this.over) ** 3; this.orbitCam(dt, 14 + 24 * Sim.K * e, 15 + 24 * Sim.K * e, 0.13); } else this.orbitCam(dt, 31 * Sim.K, 5 + 19 * Sim.K, 0.06);
-    U.uHole.value = this.mode === 'play' && !this.flew ? 1 : 0; if (g.human) { U.uPl.value.set(...g.human.p).addScaledVector(this.up, 0.5); U.uUp.value.copy(this.up); }
-    for (const v of this.goals) this.goalPose(v, dt, t);
+    U.uHole.value = this.mode === 'play' && !this.flew ? 1 : 0; if (g.human) { U.uPl.value.copy(this.under(g.human.face, g.human.p)[0]).addScaledVector(this.up, 0.5); U.uUp.value.copy(this.up); }
+    for (const v of this.goals) { this.goalPose(v, dt, t); const b = this.rides[v.g.body]; if (b && v.mat.fill) { const R = v.mat.fill.uR.value; v.rim = v.rim || [R.x, R.y]; R.set(v.rim[0] + b.dy, v.rim[1] + b.dy); } }
+    if (this.saga) this.saga.update(dt, t);
     for (const v of this.finds) { v.s += ((v.p.used ? 0 : 1) - v.s) * (1 - Math.exp(-9 * dt)); v.b.visible = v.s > 0.02; v.b.scale.setScalar(v.s); v.b.rotation.y = t * (v.k === 'pot' ? 0.6 : 1.6); v.b.position.y = v.k === 'pot' ? 0 : 0.08 * Math.sin(t * 2.4 + v.p.face); }
     // Objekte und andere Schnecken ausblenden, die direkt vor der Kamera stehen
     const cp = this.cam.position, hides = (p, h, r) => { if (this.mode !== 'play') return false; for (let i = 0; i < 9; i++) { const k = i * 0.09, x = cp.x + (this.at.x - cp.x) * k - p.x, y = cp.y + (this.at.y - cp.y) * k - p.y, z = cp.z + (this.at.z - cp.z) * k - p.z; if (y > -r && y < h && x * x + z * z < r * r) return true; } return false; };
-    for (const [o, h, r] of this.block) o.visible = !hides(o.position, h, r); for (const v of this.goals) if (v.bomb && (v.face < 0 || this.film)) v.o.visible = false;
+    for (const [o, h, r] of this.block) o.visible = !hides(o.position, h, r); for (const v of this.goals) { const b = this.rides[v.g.body]; if (b) v.o.visible = !hides(v.o.position.clone().applyMatrix4(b.matrix), v.h, 1.75); } for (const v of this.goals) if (v.bomb && (v.face < 0 || this.film)) v.o.visible = false;
     for (const v of this.snails) v.root.visible = this.mode !== 'film' && (v.sn === g.human || !hides(v.root.position, 0.7, 0.7));
     this.flags.forEach(f => { const p = f.geometry.attributes.position; if (!p) return; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 3 - t * 5) * 0.12 * p.getX(i)); p.needsUpdate = true; });
     const m = new T.Matrix4(), q0 = new T.Quaternion(); this.drops.forEach((d, i) => { if (d.l > 0) { d.l -= dt; d.v.y -= 9 * dt; d.p.addScaledVector(d.v, dt); } const s = d.l > 0 ? d.s * Math.min(1, d.l * 3) : 0; m.compose(d.p, q0, V(s, s, s)); this.dMesh.setMatrixAt(i, m); }); this.dMesh.instanceMatrix.needsUpdate = true;
@@ -433,15 +447,15 @@ ${HOLE}
   }
   snailPose(v, dt, t) {
     if (v.sn.gull && v.sn.port > 0 && !this.film) return this.flight(v, dt, t); if (v.fly) { v.fly = null; v.gull.o.visible = false; }
-    const s = v.sn, [p, n] = this.ground(s); v.up.lerp(n, 1 - Math.exp(-16 * dt)); if (v.up.lengthSq() < 0.05) v.up.copy(n); v.up.normalize();
+    const s = v.sn, [p, n] = this.ground(s), on = this.ride(s.face); if (on && on.step) { v.pos.applyMatrix4(on.step); v.up.applyQuaternion(on.spun); v.q.premultiply(on.spun); } v.up.lerp(n, 1 - Math.exp(-16 * dt)); if (v.up.lengthSq() < 0.05) v.up.copy(n); v.up.normalize();
     if (v.pos.distanceTo(p) > 2) v.pos.copy(p); else v.pos.lerp(p, 1 - Math.exp(-22 * dt)); v.root.position.copy(v.pos);
-    const f = V(...s.h); f.addScaledVector(v.up, -f.dot(v.up)); if (f.lengthSq() < 0.01) f.set(0, 0, 1).addScaledVector(v.up, -v.up.z); f.normalize();
+    const f = this.heading(s); f.addScaledVector(v.up, -f.dot(v.up)); if (f.lengthSq() < 0.01) f.set(0, 0, 1).addScaledVector(v.up, -v.up.z); f.normalize();
     const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(v.up.clone().cross(f), v.up, f)); v.q.slerp(q, 1 - Math.exp(-10 * dt)); v.root.quaternion.copy(v.q);
     const hid = s.port > 0; v.mv = (v.mv || 0) + ((s.moving ? 1 : 0) - (v.mv || 0)) * (1 - Math.exp(-9 * dt)); v.ph += dt * (3 + 9 * v.mv * s.spd); v.hd = (v.hd || 0) + ((hid ? 1 : 0) - (v.hd || 0)) * (1 - Math.exp(-6 * dt));
     const w = Math.sin(v.ph) * (0.03 + 0.09 * v.mv), fl = s.tank / s.cap; v.body.scale.set(1 - w * 0.5, 1 + w * 0.4, 1 + w); v.foot.scale.setScalar(Math.max(0.15, 1 - 0.85 * v.hd)); v.foot.scale.x *= 0.88 + 0.14 * fl;
     const cry = s.distress && !hid; v.shell.scale.setScalar(0.84 + 0.2 * fl); v.shell.rotation.set(hid ? t * 5 : Math.sin(v.ph) * 0.05 * v.mv, 0, cry ? Math.sin(t * 22) * 0.1 : 0);
     v.eyes.forEach(([st, e], i) => { st.scale.setScalar(Math.max(0.01, 1 - v.hd)); st.rotation.x = 0.28 + Math.sin(v.ph * 0.5 + i) * 0.1 + (cry ? 0.6 : 0); e.scale.y = (t * 0.9 + s.id * 1.37) % 3.4 < 0.12 ? 0.12 : 1; });
-    if (s.giving && Math.random() < dt * 26) this.splash([s.p[0] + n.x * 0.5 + s.h[0] * 0.5, s.p[1] + n.y * 0.6 + 0.3, s.p[2] + n.z * 0.5 + s.h[2] * 0.5], n, s.team, 1, 0.9);
+    if (s.giving && Math.random() < dt * 26) this.splash([p.x + n.x * 0.5 + s.h[0] * 0.5, p.y + n.y * 0.6 + 0.3, p.z + n.z * 0.5 + s.h[2] * 0.5], n, s.team, 1, 0.9);
   }
   goalPose(v, dt, t) {
     if (v.boat) { v.boat.position.y = this.seaY - 0.07 + Math.sin(t * 1.3 + v.g.id) * 0.07; v.boat.rotation.z = Math.sin(t * 0.9 + v.g.id) * 0.05; v.mat.fill.uR.value.set(this.seaY - 0.12, this.seaY + 1.18); }
@@ -455,7 +469,7 @@ ${HOLE}
     const g = v.g, G = this.game, u = v.mat.fill, ph = G.phase ? G.phase.id : 'over', need = G.need(g), a = v.shown; for (let i = 0; i < 4; i++) a[i] += (g.amt[i] - a[i]) * (1 - Math.exp(-7 * dt));
     const B = u.uB.value, S = u.uS.value, own = g.owner, none = () => S.set(-1, -1, -1, -1); B[4].set(own >= 0 ? COL[own] : '#f2f6ff');
     const stack = sc => { let y = 0; for (let i = 0; i < 4; i++) { y += a[i] * sc; B[i].set(COL[i]); S.setComponent(i, y < 0.004 ? -1 : y); } }, sum = a.reduce((p, c) => p + c, 0);
-    if (g.type === 'amph' && (ph === 'mix' || ph === 'build')) { const [p, q] = g.pair, sm = Math.min(a[p], a[q]) / need, l = a[p] > a[q] ? p : q, y = sm + Math.abs(a[p] - a[q]) / need / 2; B[0].set(MIXC['' + p + q]); B[1].set(COL[l]); S.set(sm, y, y, y); if (y < 0.01) none(); }
+    if (g.type === 'amph' && (ph === 'mix' || ph === 'build' || G.L)) { const [p, q] = g.pair, sm = Math.min(a[p], a[q]) / need, l = a[p] > a[q] ? p : q, y = sm + Math.abs(a[p] - a[q]) / need / 2; B[0].set(MIXC['' + p + q]); B[1].set(COL[l]); S.set(sm, y, y, y); if (y < 0.01) none(); }
     else if (g.type === 'amph') { stack(1 / Math.max(sum, 130)); if (g.done && own >= 0) none(); }
     else if (g.type === 'light') { stack(1 / (G.L ? 1 : 4) / need); if (G.over && own >= 0) none(); }
     else { const l = Sim.ALL.reduce((x, y) => a[y] > a[x] ? y : x, 0), y = a[l] / need; B[0].set(own === l ? MIXD[l] : COL[l]); S.set(y, y, y, y); if (y < 0.01) none(); }
@@ -468,7 +482,7 @@ ${HOLE}
   level() { return LEVELS[this.quality] || AUTO[Math.min(this.q, AUTO.length - 1)]; }
   setQuality(k) { this.quality = LEVELS[k] ? k : 'auto'; this.q = 0; this.try = null; this.applyQuality(); }
   applyQuality() { const on = !!this.level()[1]; if (this.sun && this.sun.castShadow !== on) { this.sun.castShadow = on; this.still = false; }
-    const spar = !!this.level()[2], m = this.cityMat; if (m && !!(m.defines && 'SPAR' in m.defines) !== spar) { m.defines = spar ? { SPAR: '' } : {}; m.needsUpdate = true; this.lamps.forEach(l => { l.visible = !spar; }); } this.size(); }
+    const spar = !!this.level()[2], L = this.cityMats || []; for (const m of L) if (!!(m.defines && 'SPAR' in m.defines) !== spar) { m.defines = spar ? { SPAR: '' } : {}; m.needsUpdate = true; this.lamps.forEach(l => { l.visible = !spar; }); } this.size(); }
   // Automatik: läuft das Spiel nicht flüssig, sinkt die Auflösung in kleinen Schritten. Hilft das nicht, liegt es nicht an der Grafikkarte, und alles bleibt scharf
   tuneSpeed(ms) {
     this.ms = (this.ms || 16) * 0.96 + ms * 0.04; if (this.quality !== 'auto' || this.time < 3 || (this.wait = (this.wait || 0) - ms) > 0) return; const slow = this.ms > 20.5, t = this.try;

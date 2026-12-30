@@ -180,7 +180,7 @@ function finishWorld(rand, { vox, rel, goals, bases }, info) {
   W.dir = new Uint8Array(nF); W.c = new Float32Array(nF * 3); W.nb = new Int32Array(nF * 4).fill(-1); W.kind = new Uint8Array(nF * 4);
   W.walk = new Uint8Array(nF).fill(1); W.base = new Int8Array(nF).fill(-1); W.sky = new Uint8Array(nF); W.deco = new Uint8Array(nF);
   const at = (x, y, z, d) => (x < 0 || y < 0 || z < 0 || x >= N || y >= H || z >= N) ? -1 : map[id(x, y, z) * 6 + d];
-  W.at = at;
+  W.at = at; W.shape = W.kind; // Form der Kanten; quelle.js ändert nur, wohin sie führen (kind)
   F.forEach(([x, y, z, d], f) => {
     const n = DIRS[d]; W.dir[f] = d;
     W.c[f * 3] = x + n[0] * 0.5; W.c[f * 3 + 1] = y + n[1] * 0.5 + 0.5; W.c[f * 3 + 2] = z + n[2] * 0.5; // Boden liegt auf ganzen Höhen
@@ -239,7 +239,7 @@ function finishWorld(rand, { vox, rel, goals, bases }, info) {
   // Punkt (u,v) in [-0.5,0.5] auf Feld f: gerundete Position in o[0..2], Normale in o[3..5]
   W.surf = (f, u, v, o) => {
     const d = W.dir[f], n = DIRS[d], a = DIRS[TANG[d][0]], b = DIRS[TANG[d][2]], R = W.rad, q = f * 4;
-    let tu = 0, tv = 0, ru = 0, rv = 0, su = u > 0 ? 1 : -1, sv = v > 0 ? 1 : -1, cu = W.kind[q + (u > 0 ? 0 : 1)], cv = W.kind[q + (v > 0 ? 2 : 3)];
+    let tu = 0, tv = 0, ru = 0, rv = 0, su = u > 0 ? 1 : -1, sv = v > 0 ? 1 : -1, cu = W.shape[q + (u > 0 ? 0 : 1)], cv = W.shape[q + (v > 0 ? 2 : 3)];
     if (cu) { const i = u > 0 ? 1 : 0, t = plateau(v + 0.5); ru = ROUND * (R[q + i] * (1 - t) + R[q + i + 2] * t); const e = 0.5 - Math.abs(u); if (e < ru) tu = Math.tan((1 - e / ru) * Math.PI / 4); }
     if (cv) { const i = v > 0 ? 2 : 0, t = plateau(u + 0.5); rv = ROUND * (R[q + i] * (1 - t) + R[q + i + 1] * t); const e = 0.5 - Math.abs(v); if (e < rv) tv = Math.tan((1 - e / rv) * Math.PI / 4); }
     const l = 1 / Math.hypot(1, tu, tv), r = Math.max(tu ? ru : 0, tv ? rv : 0), gu = cu === 1 ? -1 : 1, gv = cv === 1 ? -1 : 1;
@@ -518,7 +518,7 @@ class Game {
       }
       const kind = W.kind[f * 4 + bk], to = kind === 0 ? t : kind === 1 ? n : [-n[0], -n[1], -n[2]];
       for (let i = 0; i < 3; i++) { h[i] += v * (to[i] - t[i]); p[i] += to[i] * 0.001; }
-      s.face = g;
+      s.face = g; if (W.hop) W.hop(s, f, g); // auf ein bewegliches Bauteil oder herunter (quelle.js)
     }
     // auf der Fläche halten
     const n = DIRS[W.dir[s.face]], e = [0, 1, 2].reduce((a, i) => a + (p[i] - W.c[s.face * 3 + i]) * n[i], 0);
