@@ -102,7 +102,7 @@ function solo() {
 function dryCard() { // Vor jedem noch nicht geschafften Level ohne Brunnen: Das Spiel wartet, bis die Karte weggetippt ist
   const G = game, pot = G.saga ? 'Eimer' : 'Farbtöpfe', one = G.saga ? 'Eimer' : 'Farbtopf', L = G.pots.length;
   state = 'dry'; $('dryInk').textContent = Math.floor(G.human.tank); $('dryTxt').textContent = 'Farbe hast du dabei, mehr nicht. Jedes neue Stück Weg kostet.';
-  $('dryList').innerHTML = [L ? `Unterwegs stehen <b>kleine ${pot}</b> mit etwas Farbe. Such sie!` : `Hier stehen auch keine ${pot}. Deine Farbe reicht nur für einen guten Weg.`, `Nimm den <b>sparsamsten Weg</b> ${L ? `von ${one} zu ${one} und dann ` : ''}zum Ziel.`, `${say4(kbd('[R]'))} bringt dich ${L ? `zum letzten ${one}` : 'an den Anfang'} zurück. <b>Deine Spur seitdem ist dann wieder weg.</b>`].map(t => `<li>${t}</li>`).join('');
+  $('dryList').innerHTML = [L ? `Unterwegs stehen <b>kleine ${pot}</b> mit etwas Farbe. Such sie!` : `Hier stehen auch keine ${pot}. Deine Farbe reicht nur für einen guten Weg.`, `Nimm den <b>sparsamsten Weg</b> ${L ? `von ${one} zu ${one} und dann ` : ''}zum Ziel.`, `${say4(kbd('[R]'))} bringt dich ${L ? `zum letzten ${one}` : 'an den Anfang'} zurück. <b>Spur und Perlen seitdem sind dann wieder weg.</b>`].map(t => `<li>${t}</li>`).join('');
   $('dry').hidden = false; $('dryGo').focus();
 }
 function dryGo() { if (state !== 'dry') return; state = 'play'; $('dry').hidden = true; canvasFocus(); lock(); }
@@ -354,7 +354,7 @@ function events() {
     if (e.type === 'pearl') { view.splash(wp(h), wn(e.face), '#fff6d8', 12, 1.2); toast(`Perle ${G.gems} von ${G.pearls.length}`, '#ffb800'); tune([12, 16, 19], 0.08); }
     if (e.type === 'rescued' && e.m === h) toast(`${e.s.name} hat dich gerettet!`, COL[h.team]); if (e.type === 'full' && e.s === h) snd(500, 0.15, 0.08, 'sine', 900); if ((e.type === 'empty' || e.type === 'wall') && e.s === h) snd(150, 0.12, 0.1, 'square', 100);
     if (G.saga) sagaEvent(e, h);
-    if (e.type === 'port' && camp && G.dryStart) toast(`Zurück ${G.pots.some(p => p.used) ? `am letzten ${G.saga ? 'Eimer' : 'Farbtopf'}` : 'am Anfang'}. Deine Spur seitdem ist weg.`, '#24304f');
+    if (e.type === 'port' && camp && G.dryStart) toast(`Zurück ${G.pots.some(p => p.used) ? `am letzten ${G.saga ? 'Eimer' : 'Farbtopf'}` : 'am Anfang'}. Spur und Perlen seitdem sind weg.`, '#24304f');
     if (e.type === 'ported') view.splash(wp(e.s), new THREE.Vector3(0, 1, 0), e.s.team, 16, 1.4), e.s === h && (view.snap = true);
   }
   G.events.length = 0;

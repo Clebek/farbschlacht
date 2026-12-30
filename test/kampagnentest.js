@@ -6,6 +6,8 @@ const ROUTE = { // Reihenfolge der Anlaufpunkte: p Farbtopf, b Bombe, g Ziel, o 
   ziele: ['g0', 'h', 'b0', 'h', 'g3', 'h', 'g3', 'h', 'g1', 'h', 'g2'], mischen: ['g', 'h', 'g', 'h', 'g', 'w'],
   spur: ['g', 'h', 'g'], kopf: ['p0', 'p1', 'g'], flut: ['p0', 'p1', 'g'], fremd: ['p0', 'p1', 'g'], bombe: ['b0', 'b1', 'p0', 'b2', 'p1', 'g'],
   fracht: ['p0', 'g', 'h', 'g', 'h', 'g', 'h', 'g'], regen: ['tg', 'h', 'tg', 'h', 'tg', 'h', 'tg', 'h', 'tg'], hitze: ['g'], turm: ['p0', 'b0', 'p1', 'g', 'h', 'g', 'h', 'g', 'h', 'g', 'h', 'g', 'h', 'g'] };
+const FULL = { // alle Perlen und das Ziel in einem Durchlauf, dabei wird Farbe verschwendet
+  spur: 'o0 o1 o2 g h g', kopf: 'o0 o1 p0 p1 o2 g', flut: 'o0 p0 p1 o2 o1 g', fremd: 'o0 o1 p0 p1 p2 o2 g', bombe: 'b0 b1 p0 o0 o1 b2 p1 o2 g', fracht: 'o0 p0 o1 g h o2 g h g h g', regen: 'o0 o1 tg h o2 tg h tg h tg h tg h tg h tg', turm: 'p0 b0 o1 p1 o0 g h o2 g h g h g h g h g h g', hitze: 'o0 o1 o2 g' }, SPILL = 0.15;
 function follow(G, s, P, i) { // von Kante zu Kante, möglichst auf der eigenen Spur
   const W = G.W, f = P[i], g = P[i + 1]; let k = 0; while (k < 4 && W.nb[f * 4 + k] !== g) k++; const T = TANG[W.dir[f]], t = DIRS[T[k]], e = k < 2 ? DIRS[T[2]] : DIRS[T[0]], S = Sim.S; let sum = 0, n = 0, bd = 9, free = 0;
   for (let j = 0; j < S; j++) { const q = f * S * S + (k === 0 ? j * S + S - 1 : k === 1 ? j * S : k === 2 ? (S - 1) * S + j : j), x = j / (S - 1) - 0.5, o = G.amt[q] >= 128 ? G.own[q] : -1; if (o === s.team) { sum += x; n++; } else if (o < 0 && Math.abs(x) < bd) { bd = Math.abs(x); free = x; } }
@@ -22,8 +24,9 @@ function walk(G, target, log, lam = 1.5, thick = false) { // target: Feld oder M
   }
   s.wish = null; return true;
 }
-function play(L, role, route, lam, slow = 1) { // slow: so viele Sekunden zögert man vor jedem Weg
-  const G = new Solo(L, 3, role), s = G.human, log = []; const wait = t => { s.wish = null; for (; t > 0; t -= DT) G.step(DT); };
+const spill = (G, w) => { if (w) { const b = G.brush; G.brush = s => { const c = b.call(G, s); if (s.human || (G.crew && G.crew.includes(s))) s.tank = Math.max(0, s.tank - c * w); return c; }; } return G; };
+function play(L, role, route, lam, slow = 1, waste = 0) { // slow: so viele Sekunden zögert man vor jedem Weg, waste: Anteil Farbe, den man zusätzlich verschwendet
+  const G = spill(new Solo(L, 3, role), waste), s = G.human, log = []; const wait = t => { s.wish = null; for (; t > 0; t -= DT) G.step(DT); };
   for (const r of route) {
     if (G.won || G.lost) break; if (G.rival) wait(slow); const thick = r[0] === 't', k = thick ? r[1] : r[0], n = +r.slice(thick ? 2 : 1), W = G.W; let ok;
     if (k === 'p') ok = G.pots[n].used || walk(G, G.pots[n].face, log, lam); else if (k === 'o') { if (!G.pearls[n].used) walk(G, G.pearls[n].face, log, lam); ok = G.pearls[n].used; }
@@ -38,10 +41,11 @@ function rewinds(G) { // [R] löscht alles seit dem letzten Halt: Farbe, Spur un
   G.pots.forEach(p => { p.used = true; });
   for (let i = 0; i < 24; i++) { s.wish = s.h.slice(); G.step(DT); } const grew = G.own.reduce((x, t) => x + (t === s.team), 0) > n; s.wish = null; G.back('port'); return grew && shot() === a;
 }
-module.exports = { play, rewinds, walk, ROUTE, LEVELS };
+module.exports = { play, rewinds, spill, SPILL, walk, ROUTE, LEVELS };
 if (require.main === module) {
   let bad = 0; for (const L of LEVELS) { if (process.argv[2] && process.argv[2] !== L.id) continue;
     for (const role of L.role ? [L.role] : ['all', 'tank', 'scout', 'mason']) { const { G, log } = play(L, role, ROUTE[L.id], L.star && L.star[0] === 'ink' ? 3 : 1.5), r = G.result(); if (!G.won) bad++; console.log(`${L.id.padEnd(7)} ${role.padEnd(6)} ${G.won ? 'geschafft' : 'NICHT geschafft'}  Farbe ${r.ink}  Zeit ${r.time} s  Felder ${G.W.nF}  ${log.join(', ')}`); }
+    if (FULL[L.id]) { const { G, log } = play(L, L.role || 'all', FULL[L.id].split(' '), 3, 1, SPILL); if (!G.won || G.gems < G.pearls.length) { bad++; console.log('        Alle Perlen in einem Durchlauf: NICHT geschafft', log.join(', ')); } else console.log('        Alle Perlen in einem Durchlauf: geschafft'); }
     if (!L.base && !L.heat && !rewinds(new Solo(L, 3, L.role || 'all'))) { bad++; console.log('        [R] lässt die Spur stehen'); }
     // Perlen: jede einzeln mit vollem Speicher vom Start oder von einem Farbtopf aus erreichbar?
     const G = new Solo(L, 3, L.role || 'all'); console.log('        Perlen:', G.pearls.map((p, i) => { const s = G.human, P = [L.heat ? [s.face] : [s.face, ...G.pots.map(q => q.face), ...G.W.goals.filter(g => g.type !== 'bomb').map(g => g.pad[0])]].flat().map(f => { G.place(s, f); const w = G.plan(s, p.face, 1.5); return w ? w.paint : 999; }); const m = Math.min(...P); if (m > (L.cap || 60)) bad++; return Math.round(m); }).join(' '));

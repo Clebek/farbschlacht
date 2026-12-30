@@ -84,7 +84,7 @@ Alle Karten sehen aus Sicht jedes Teams gleich aus und haben dieselben Ziele.
 ### Einführungskampagne
 Zuerst führen sechs Lektionen jede Mechanik einzeln ein: Der Brunnen, Wände und Decken, Die fremde Spur, Das Duell, Bombe Boot und Quelle, Gemeinsam mischen. Je Lektion gibt es einen Stern.
 
-Dahinter folgen neun Kletterlevel für eine einzelne Schnecke: Erste Spur, Kopfüber, Die Flut kommt, Fremde Farben, Farbbomben, Schwere Fracht, Regenfest, Mittagshitze, Der Leuchtturm. Sterne gibt es für das Schaffen, für alle Perlen und für sparsames oder schnelles Spiel. Statt an der Basis wird in vielen Leveln an Farbtöpfen nachgefüllt, die auch als Zwischenstopp dienen. **R** bringt dort zum letzten Farbtopf zurück und löscht alles, was seitdem gemalt und gefüllt wurde. Eingesammelte Perlen bleiben.
+Dahinter folgen neun Kletterlevel für eine einzelne Schnecke: Erste Spur, Kopfüber, Die Flut kommt, Fremde Farben, Farbbomben, Schwere Fracht, Regenfest, Mittagshitze, Der Leuchtturm. Sterne gibt es für das Schaffen, für alle Perlen und für sparsames oder schnelles Spiel. Statt an der Basis wird in vielen Leveln an Farbtöpfen nachgefüllt, die auch als Zwischenstopp dienen. **R** bringt dort zum letzten Farbtopf zurück und löscht alles, was seitdem gemalt, gefüllt und gesammelt wurde, auch Perlen.
 
 ### Hauptkampagne „Die versiegte Quelle“
 Über Nacht sind alle Brunnen der Küste ausgetrocknet. Eine Schnecke bricht mit dem letzten Rest Farbe auf und macht Ort für Ort wieder bunt. Die Weltkarte zeigt, was schon gerettet ist.
@@ -99,7 +99,7 @@ Dahinter folgen neun Kletterlevel für eine einzelne Schnecke: Erste Spur, Kopf�
 | 6 Der Graue | Der Graue | Riesenschnecke, auf deren Haus drei Gefäße zu füllen sind |
 
 - Meist genügt es, den Brunnen zu erreichen. Eimer füllen den Speicher auf und sind zugleich Zwischenstopps.
-- **R** bringt hier sofort zum letzten Eimer zurück und stellt alles wieder so her, wie es dort war, auch Farbe und Spuren.
+- **R** bringt hier sofort zum letzten Eimer zurück und stellt alles wieder so her, wie es dort war, auch Farbe, Spuren und Perlen.
 - **Q** oder die Tasten 1 bis 4 wechseln die Schnecke, auf dem Handy der Knopf „Wechseln“.
 - Drei Sterne je Ort: gerettet, alle Perlen, sparsam oder schnell. Perlen schalten Hüte und Schneckenhäuser frei, die auch in normalen Partien zu sehen sind.
 - Orte öffnen sich der Reihe nach, „Alle Orte öffnen“ hebt das auf.
@@ -149,7 +149,8 @@ Das hat der Projektinhaber (Clebek) so entschieden oder ausdrücklich gewünscht
 - Eine Einführung für eine einzelne Schnecke. Im Mittelpunkt steht das Klettern in 3D, die Level erklären Regeln und Schnecken. Die Liste der neun Level ist bestätigt.
 - Die Einführung soll das Spiel neuen Spielern zugänglich machen und jede Mechanik nach und nach zeigen, in der Reihenfolge der sechs Lektionen.
 - Danach kommt eine größere Kampagne für Einzelspieler: leere Brunnen, sparsamer Umgang mit Farbe, Eimer am Weg, Gegner mit Taktik, Hindernisparcours und kürzeste Wege über 3D-Objekte. Alle sechs Kapitel sind beauftragt.
-- In Leveln ohne Brunnen löscht das Zurückkehren zum letzten Farbtopf die Spur seitdem. So zählt wirklich der sparsamste Weg. Vor dem Start erklärt eine große Meldung, dass es keinen Brunnen gibt.
+- In Leveln ohne Brunnen löscht das Zurückkehren zum letzten Farbtopf die Spur und die Perlen seitdem. So zählt wirklich der sparsamste Weg. Vor dem Start erklärt eine große Meldung, dass es keinen Brunnen gibt.
+- Jedes Level muss in einem einzigen Durchlauf mit allen Perlen und dem Ziel zu schaffen sein. Die beiden Kampagnentests prüfen das und verschwenden dabei etwas Farbe, damit Reserve bleibt.
 - Der Farbspeicher ist bis 200 einstellbar. Damit Ziele dadurch nicht leichter werden, lässt sich auch der Farbbedarf erhöhen.
 - Hintergrundmusik läuft von Haus aus, mit Menü zur Auswahl.
 
@@ -172,7 +173,7 @@ Diese Punkte hat Claude beim Bauen gewählt. Sie sind im Spiel, dürfen aber ohn
 - Die Werte von Verstärkerin und Allrounderin.
 - Die drei Sterne beider Kampagnen und ihre Grenzwerte, geschätzt aus Computerläufen.
 - Die neun Kletterlevel bleiben hinter den Lektionen.
-- In der Hauptkampagne: Aufbau, Namen und Schwierigkeit der 15 Orte, dass Perlen beim Zurückkehren erhalten bleiben, das Verhalten der Wächterinnen und die Freischaltungen für Perlen.
+- In der Hauptkampagne: Aufbau, Namen und Schwierigkeit der 15 Orte, wie viel Reserve an Farbe bleibt (im Test 10 bis 15 %), das Verhalten der Wächterinnen und die Freischaltungen für Perlen.
 
 ### Offen
 - Endgültige Teamgröße und Feinabstimmung der Werte.

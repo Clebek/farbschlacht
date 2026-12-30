@@ -6,6 +6,10 @@ const ROUTE = {
   tropfen: 'p0 p1 g1', umweg: 'p0 p1 p3 g0', strich: null, ruine: 'p0 p1 p2 p3 g0', kreuz: 'p0 p1 p2 p3 g0', flutturm: 'p0 p1 p2 g0',
   wache: 'p0 p1 p2 p3 p4 g0', falle: 't0 h p0 t1 g0', zoll: 'g0 h g0 h g0 h g0 h g0', steine: 'p0 B0 p1 B1 p3 B2 g0', raeder: 'p0 B0 p1 B1 p2 g0', uhrwerk: 'p0 p1 B0 p2 B1 g0',
   kaefig: 'p0 m1 s0 c1 s1 c0 p1 c1 p1 g0 c0 g0', bande: 'm1 p0 s0 m2 p1 c1 p0 p1 m3 p2 c3 s1 c0 s2 c1 g0 c2 g0 c3 g0 c0 g0', grauer: 'p1 g0 p1 g1 p0 g2 p1 g0 g1 g2 p0 g0 g1 g2' };
+const FULL = { // alle Perlen und das Ziel in einem Durchlauf, dabei wird Farbe verschwendet
+  tropfen: 'p0 o0 p1 o1 o2 g1', umweg: 'p0 o0 o1 p1 p3 o2 p4 g0', strich: 'd0 d1 o0 d4 o1 d3 o2 d2 g0', ruine: 'o0 p0 o1 p1 p2 o2 p3 g0', kreuz: 'p0 p1 o1 p2 o0 p3 o2 g0', flutturm: 'o0 p0 p1 o1 p2 o2 g0',
+  wache: 'o0 p0 o1 p1 p2 p3 o2 p4 g0', falle: 'o1 t0 h o2 p0 o0 t1 g0', zoll: 'o0 g0 o1 o2 h g0 h g0 h g0 h g0', steine: 'o0 p0 B0 p1 o1 B1 o2 p3 B2 g0', raeder: 'p0 o1 B0 o0 o2 p1 B1 p2 g0', uhrwerk: 'p0 o0 p1 B0 p2 o1 o2 B1 g0',
+  kaefig: 'o0 p0 m1 s0 c1 o1 s1 c0 p1 c1 p1 o2 g0 c0 g0', bande: 'o0 o1 m1 p0 s0 m2 p1 c1 p0 p1 m3 p2 c3 s1 c0 o2 s2 c1 g0 c2 g0 c3 g0 c0 g0', grauer: 'o0 o2 o1 p1 g0 p1 g1 p0 g2 p1 g0 g1 g2 p0 g0 g1 g2' };
 function follow(G, s, P, i) {
   const W = G.W, f = P[i], g = P[i + 1]; let k = 0; while (k < 4 && W.nb[f * 4 + k] !== g) k++; if (k > 3) return null; const T = TANG[W.dir[f]], t = DIRS[T[k]], e = k < 2 ? DIRS[T[2]] : DIRS[T[0]], S = Sim.S; let sum = 0, n = 0, bd = 9, free = 0;
   for (let j = 0; j < S; j++) { const q = f * S * S + (k === 0 ? j * S + S - 1 : k === 1 ? j * S : k === 2 ? (S - 1) * S + j : j), x = j / (S - 1) - 0.5, o = G.amt[q] >= 128 ? G.own[q] : -1; if (o === s.team) { sum += x; n++; } else if (o < 0 && Math.abs(x) < bd) { bd = Math.abs(x); free = x; } }
@@ -44,7 +48,7 @@ function play(L, route = ROUTE[L.id], G = new Quelle(L, 3, 'all')) { // G: laufe
     for (let a = 0; a < 4 && !ok; a++) {
       const fall = G.falls, s = G.human, near = (f, d) => x => D(G.spotAt(x), G.spotAt(f)) < d;
       if (k === 'p') { ok = G.pots[n].used && !L.regrow; if (!ok) { ok = walk(G, x => x === G.pots[n].face, log); if (ok && L.regrow) for (let t = 0; t < L.regrow * 4 && s.tank < s.cap - 1; t += DT) rest(G, DT); ok = ok && (s.tank > s.cap - 2 || G.pots[n].used); } }
-      else if (k === 'd') ok = G.drops[n].used || walk(G, x => x === G.drops[n].face, log); else if (k === 'o') ok = walk(G, x => x === G.pearls[n].face, log);
+      else if (k === 'd') ok = G.drops[n].used || walk(G, x => x === G.drops[n].face, log); else if (k === 'o') ok = G.pearls[n].used || walk(G, x => x === G.pearls[n].face, log);
       else if (k === 'B') ok = walk(G, x => W.bodyOf[x] === n, log); else if (k === 'h') { ok = walk(G, x => W.base[x] === s.team, log, { lam: 4, max: 40 }); if (!ok && G.falls === fall) { G.startPort(s); while (s.port > 0) rest(G, DT); ok = true; } while (s.tank < s.cap - 0.1) rest(G, DT); }
       else if (k === 't') ok = trap(G, n, log); else if (k === 'm') ok = walk(G, x => near(G.crew[n].face, 1.3)(x), log) && G.crew[n].free; else if (k === 's') { ok = walk(G, x => x === G.plates[n].face, log); rest(G, 0.1); } else if (k === 'c') { G.swap(n); ok = G.human === G.crew[n]; } else if (k === 'w') { rest(G, n); ok = true; }
       else { const g = W.goals[n]; ok = g.done || walk(G, x => W.padOf[x] === g.id, log); if (ok && !g.reach && !g.done) { while (s.tank > 0.01 && G.accepts(g, s.team) > 0) { s.wish = null; s.act = true; G.step(DT); } s.act = false; } rest(G, 0.1); }
@@ -63,6 +67,7 @@ if (typeof process !== 'undefined' && require.main === module) {
   let bad = 0; for (const L of LEVELS) { if (process.argv[2] && process.argv[2] !== L.id) continue; let route = ROUTE[L.id];
     if (!route) { const all = tour(L); console.log(`        Wege: bester ${all[0][0].toFixed(1)}, Hälfte unter ${all[all.length >> 1][0].toFixed(1)}, Startfarbe ${L.ink} schafft ${all.filter(a => a[0] < L.ink).length} von ${all.length}`); route = all[0][1].map(i => 'd' + i).join(' ') + ' g0'; }
     const { G, log } = play(L, route), r = G.result(), k = L.star[0]; if (!G.won) bad++; const v = r[k]; console.log(`${L.id.padEnd(9)} ${G.won ? 'geschafft' : 'NICHT geschafft'}  Farbe ${r.ink}  Zeit ${r.time} s  Stern ${v}/${L.star[1]}${v > L.star[1] ? ' verfehlt' : ''}  Felder ${G.W.nF}  ${log.join(', ')}`);
+    { const T = require('./kampagnentest.js'), { G, log } = play(L, FULL[L.id], T.spill(new Quelle(L, 3, 'all'), T.SPILL)); if (!G.won || G.gems < G.pearls.length) { bad++; console.log('        Alle Perlen in einem Durchlauf: NICHT geschafft', log.join(', ')); } else console.log('        Alle Perlen in einem Durchlauf: geschafft'); }
     if (!L.base && !require('./kampagnentest.js').rewinds(new Quelle(L, 3, 'all'))) { bad++; console.log('        [R] lässt die Spur stehen'); }
     const g = new Quelle(L, 3, 'all'), s = g.human, W = g.W, reach = new Set([s.face]), q = [s.face], S = [...W.bodies.map(b => b.stops).flat()]; for (let i = 0; i < q.length; i++) { const add = x => { if (x >= 0 && W.walk[x] && !reach.has(x)) { reach.add(x); q.push(x); } }; for (let k = 0; k < 4; k++) add(W.nb[q[i] * 4 + k]); for (const st of S) for (const [e, n] of st.edits) if (e >> 2 === q[i]) add(n); }
     for (const [n, l] of [['Perle', g.pearls], ['Eimer', g.pots], ['Schalter', g.plates]]) l.forEach((p, i) => { if (!reach.has(p.face)) { bad++; console.log(`        ${n} ${i} nicht erreichbar`); } });
